@@ -1506,6 +1506,291 @@ test('1940 Vichy France borders, USSR merged seams, 5 new division types, air so
   assert.ok(fx!.age > 0, 'Natural disaster FX must age on simulation step');
 });
 
+test('27. GS Mode vs RTS Mode troop recruitment lock, RTS fog scouting & permanent USA base', () => {
+  const polyPath = path.resolve(process.cwd(), 'public/assets/world_country_borders.json');
+  const polys = JSON.parse(fs.readFileSync(polyPath, 'utf-8'));
+  const eng = new GrandStrategyEngine(RAW_COUNTRIES, {
+    gridW: 640,
+    gridH: 240,
+    countryPolygons: polys,
+    scenarioId: '2026',
+  });
+  eng.selectPlayerCountry(77);
+  eng.hasPickedCountry = true;
+  const tplId = eng.templates.getDefaultForType(77, DivisionType.Infantry).templateId;
+  const pool = eng.equipment.getPool(77);
+  pool.manpower = 500000;
+  pool.artillery = 5000;
+  pool.motorizedVehicles = 5000;
+
+  // GS Mode allows queuing training
+  eng.isRtsMode = false;
+  assert.equal(eng.recruitDivision(tplId, 77, true), true, 'GS Mode must allow player division recruitment');
+  const queue = eng.production.trainingByCountry.get(77)!;
+  assert.equal(queue.length, 1, 'Training queue should have 1 item');
+  queue[0].progress = 0.5;
+
+  // Switching to RTS Mode blocks player recruiting, early deployment, and sandbox division spawns
+  eng.isRtsMode = true;
+  assert.equal(eng.recruitDivision(tplId, 77, true), false, 'RTS Mode must block player recruitDivision');
+  assert.equal(eng.deployTrainingEarly(queue[0].id, 77, true), false, 'RTS Mode must block player deployTrainingEarly');
+
+  const countBeforeSandbox = eng.troops.length;
+  eng.sandboxEnabled = true;
+  eng.applySandboxAction({ kind: 'spawnDivision', countryId: 77, divisionType: DivisionType.Infantry }, 77, true);
+  assert.equal(eng.troops.length, countBeforeSandbox, 'RTS Mode must block player sandbox spawnDivision');
+
+  // Switching back to GS Mode restores deployment & sandbox spawning
+  eng.isRtsMode = false;
+  assert.equal(eng.deployTrainingEarly(queue[0].id, 77, true), true, 'GS Mode must allow deployTrainingEarly');
+  eng.applySandboxAction({ kind: 'spawnDivision', countryId: 77, divisionType: DivisionType.Infantry }, 77, true);
+  assert.equal(eng.troops.length, countBeforeSandbox + 2, 'GS Mode must deploy early & allow sandbox spawnDivision');
+
+  // RTS Fog of War scouting check
+  eng.fogOfWarEnabled = true;
+  const usaRec = eng.grid.getCountry(77)!;
+  assert.equal(eng.isWorldPointScoutedByPlayer(usaRec.capitalWorld), true, 'Friendly capital must be scouted');
+
+  const interiorTarget = eng.grid.getCountry(36) ?? eng.grid.getAllCountries().find(
+    (c) => c.id !== 77 && c.pixelCount > 30 && !eng.isWorldPointScoutedByPlayer(c.capitalWorld)
+  )!;
+  assert.equal(eng.isWorldPointScoutedByPlayer(interiorTarget.capitalWorld), false, 'Distant unscouted foreign capital must remain under RTS fog');
+
+  eng.reconSectors.push({
+    ownerCountryId: 77,
+    position: { ...interiorTarget.capitalWorld },
+    radius: 6,
+    expiresDay: eng.totalDays + 5,
+  });
+  assert.equal(eng.isWorldPointScoutedByPlayer(interiorTarget.capitalWorld), true, 'Active Recon sector must clear RTS fog at world point');
+
+  // Permanent USA base must stay valid before annexation, after annexation, and in Leonida preset
+  const usaBaseNormal = eng.getPermanentUsaBasePosition();
+  assert.ok(Number.isFinite(usaBaseNormal.x) && Number.isFinite(usaBaseNormal.z), 'Permanent USA base position must be finite');
+
+  eng.grid.fullyAnnexCountry(77, interiorTarget.id);
+  const usaBaseAnnexed = eng.getPermanentUsaBasePosition();
+  assert.ok(Number.isFinite(usaBaseAnnexed.x) && Number.isFinite(usaBaseAnnexed.z), 'Permanent USA base position must remain valid after annexation');
+
+  const engLeonida = new GrandStrategyEngine(RAW_COUNTRIES, {
+    gridW: 320,
+    gridH: 160,
+    mapPreset: 'leonida',
+  });
+  const usaBaseLeonida = engLeonida.getPermanentUsaBasePosition();
+  assert.ok(Number.isFinite(usaBaseLeonida.x) && Number.isFinite(usaBaseLeonida.z), 'Permanent USA base position must be valid in Leonida preset');
+});
+
+test('28. WARNO Tactical StrategicBridge: Biomes, Airbase/Nuclear Landmarks, Permanent USA Base, RTS Fog Grid & Outcome Sync', async () => {
+  const { applyTacticalOutcomeToGrandStrategy, buildStrategicBattleContext } = await import('../game/strategicBridge');
+  const { BuildKind } = await import('./types');
+
+  const polyPath = path.resolve(process.cwd(), 'public/assets/world_country_borders.json');
+  const polys = JSON.parse(fs.readFileSync(polyPath, 'utf-8'));
+  const eng = new GrandStrategyEngine(RAW_COUNTRIES, {
+    gridW: 640,
+    gridH: 240,
+    countryPolygons: polys,
+    scenarioId: '2026',
+  });
+  eng.selectPlayerCountry(77); // USA
+  eng.hasPickedCountry = true;
+  const usaRec = eng.grid.getCountry(77)!;
+
+  // Place Airbase and Nuclear Silo near US capital
+  eng.buildings.push(
+    {
+      id: 'b_air_test',
+      kind: BuildKind.Airbase,
+      ownerCountryId: 77,
+      position: { x: usaRec.capitalWorld.x + 1.2, y: 0, z: usaRec.capitalWorld.z },
+      level: 1,
+    },
+    {
+      id: 'b_silo_test',
+      kind: BuildKind.Silo,
+      ownerCountryId: 77,
+      position: { x: usaRec.capitalWorld.x - 1.2, y: 0, z: usaRec.capitalWorld.z },
+      level: 1,
+    }
+  );
+
+  // Peacetime zoom into friendly US sector
+  const peaceCtx = buildStrategicBattleContext(eng, usaRec.capitalWorld);
+  assert.equal(peaceCtx.isAtWar, false);
+  assert.equal(peaceCtx.allowTacticalReinforce, false, 'Peacetime RTS zoom must lock tactical reserve recruitment to GS Mode');
+  assert.equal(peaceCtx.landmarks.hasAirport, true, 'Nearby GS Airbase must enable tactical Airport landmark');
+  assert.equal(peaceCtx.landmarks.hasNuclearSite, true, 'Nearby GS Silo must enable tactical Nuclear Installation landmark');
+  assert.equal(peaceCtx.landmarks.hasUsaBase, true, 'Permanent USA installation must always be active');
+  assert.ok(peaceCtx.localSectors.some((s) => s.id === 'USA_BASE'), 'Local sectors must include permanent USA_BASE');
+  assert.ok(['forest', 'plains', 'desert', 'tundra', 'mountain'].includes(peaceCtx.dominantBiome));
+  assert.equal(peaceCtx.scoutedGrid.length, 42 * 28);
+  assert.ok(peaceCtx.scoutedGrid.some((v) => v === 1), 'Friendly territory zoom must be scouted');
+
+  // Distant unscouted foreign territory zoom -> RTS Fog of War active + wartime reinforcement check
+  const farHostile = eng.grid.getCountry(36) ?? eng.grid.getAllCountries().find(
+    (c) => c.id !== 77 && c.pixelCount > 30 && !eng.isWorldPointScoutedByPlayer(c.capitalWorld)
+  )!;
+  eng.declareWar(77, farHostile.id, true);
+  eng.fogOfWarEnabled = true;
+
+  const warCtx = buildStrategicBattleContext(eng, farHostile.capitalWorld);
+  assert.equal(warCtx.isAtWar, true);
+  assert.equal(warCtx.allowTacticalReinforce, true, 'Active war battle must allow tactical deployment');
+  assert.equal(warCtx.landmarks.hasUsaBase, false, 'Permanent USA base must NOT spawn inside foreign territory without US land, buildings, or troops');
+  assert.ok(warCtx.scoutedGrid.some((v) => v === 0), 'Unscouted distant war zone must include RTS fog cells');
+
+  // Applying outcome propagates PP bonus & frontline outcome cleanly back to GS engine
+  const ppBefore = eng.focus.politicalPower.get(77) ?? 0;
+  const summary = applyTacticalOutcomeToGrandStrategy(eng, {
+    ctx: warCtx,
+    playerFaction: warCtx.playerFaction,
+    playerLandPct: 74,
+    enemyLandPct: 26,
+    natoScore: 1000,
+    pactScore: 420,
+    enemyDestroyed: 5,
+    unitsLost: 1,
+    sectorsOwnedByPlayer: 4,
+    sectorsOwnedByEnemy: 1,
+    phase: 'VICTORY',
+  });
+  assert.ok(summary && summary.includes('Tactical Victory'), 'Outcome should produce victory summary');
+  const ppAfter = eng.focus.politicalPower.get(77) ?? 0;
+  assert.equal(ppAfter, ppBefore + 16, 'Tactical victory should grant +16 PP in GS mode');
+});
+
+test('29. Zero Phantom USA Bases in Foreign Countries, Full RTS Fog of War & 1:1 GS-RTS Linking', async () => {
+  const { applyTacticalOutcomeToGrandStrategy, buildStrategicBattleContext } = await import('../game/strategicBridge');
+  const { BuildKind, DivisionType } = await import('./types');
+
+  const polyPath = path.resolve(process.cwd(), 'public/assets/world_country_borders.json');
+  const polys = JSON.parse(fs.readFileSync(polyPath, 'utf-8'));
+  const eng = new GrandStrategyEngine(RAW_COUNTRIES, {
+    gridW: 640,
+    gridH: 240,
+    countryPolygons: polys,
+    scenarioId: '2026',
+  });
+  eng.selectPlayerCountry(77); // USA
+  eng.hasPickedCountry = true;
+  eng.fogOfWarEnabled = true;
+
+  // Pick peaceful unscouted foreign country (e.g. Ukraine or other non-USA/non-allied interior)
+  const foreignCountry =
+    eng.grid.getAllCountries().find(
+      (c) =>
+        c.id !== 77 &&
+        c.pixelCount > 30 &&
+        /ukraine|poland|kazakhstan|belarus|iran/i.test(c.name) &&
+        !eng.isWorldPointScoutedByPlayer(c.capitalWorld),
+    ) ??
+    eng.grid.getAllCountries().find(
+      (c) =>
+        c.id !== 77 &&
+        c.pixelCount > 30 &&
+        !eng.alliances.areAllied(77, c.id) &&
+        !eng.isWorldPointScoutedByPlayer(c.capitalWorld),
+    )!;
+
+  // Remove any troops inside the foreign window so we inspect pure sovereign foreign soil
+  eng.troops = eng.troops.filter(
+    (t) =>
+      Math.hypot(t.position.x - foreignCountry.capitalWorld.x, t.position.z - foreignCountry.capitalWorld.z) > 10 ||
+      t.ownerCountryId !== 77,
+  );
+
+  const foreignCtx = buildStrategicBattleContext(eng, foreignCountry.capitalWorld);
+  assert.equal(foreignCtx.usaHasPresence, false, 'USA has NO military installation inside foreign country');
+  assert.equal(foreignCtx.playerHasPresence, false, 'Player has NO garrison inside peaceful foreign country');
+  assert.equal(foreignCtx.landmarks.hasUsaBase, false, 'hasUsaBase must be false in foreign country');
+  assert.equal(foreignCtx.localSectors.some((s) => s.id === 'USA_BASE'), false, 'No USA_BASE sector in foreign country');
+  assert.equal(foreignCtx.isFullyUnscouted, true, 'Unscouted foreign country zoom must be Full Fog of War');
+  assert.ok(foreignCtx.scoutedGrid.every((v) => v === 0), 'Every grid cell in unscouted foreign country must be fogged');
+
+  // 1:1 Linking test on USA East Coast / capital with GS troops, Airbase, Silo & Dockyard
+  const usaRec = eng.grid.getCountry(77)!;
+  const linkedTroopId = 'gs_div_link_test';
+  eng.troops.push({
+    id: linkedTroopId,
+    name: '1st Armored Division',
+    ownerCountryId: 77,
+    divisionType: DivisionType.HeavyTank,
+    position: { x: usaRec.capitalWorld.x + 0.6, y: 0, z: usaRec.capitalWorld.z - 0.4 },
+    rotationY: 0.75,
+    health: 100,
+    maxHealth: 100,
+    organization: 95,
+    experience: 0,
+    speed: 1,
+    target: null,
+    selected: false,
+    moveOrder: false,
+  } as any);
+
+  eng.buildings.push(
+    {
+      id: 'b_link_air',
+      kind: BuildKind.Airbase,
+      ownerCountryId: 77,
+      position: { x: usaRec.capitalWorld.x + 1.4, y: 0, z: usaRec.capitalWorld.z + 0.5 },
+      level: 1,
+    },
+    {
+      id: 'b_link_silo',
+      kind: BuildKind.Silo,
+      ownerCountryId: 77,
+      position: { x: usaRec.capitalWorld.x - 1.5, y: 0, z: usaRec.capitalWorld.z - 0.6 },
+      level: 1,
+    },
+    {
+      id: 'b_link_dock',
+      kind: BuildKind.Dockyard,
+      ownerCountryId: 77,
+      position: { x: usaRec.capitalWorld.x + 1.8, y: 0, z: usaRec.capitalWorld.z + 1.1 },
+      level: 1,
+    },
+  );
+
+  const linkedCtx = buildStrategicBattleContext(eng, usaRec.capitalWorld);
+  const spawnedLink = linkedCtx.linkedTroops.find((lt) => lt.gsTroopId === linkedTroopId);
+  assert.ok(spawnedLink, 'GS division inside zoomed theater must be projected 1:1 into linkedTroops');
+  assert.equal(spawnedLink?.specId, 'nato_leo', 'HeavyTank GS division should map 1:1 to nato_leo Leopard 2A4');
+  assert.ok(linkedCtx.linkedLandmarks.some((l) => l.id === 'b_b_link_air' && l.kind === 'AIRPORT'), 'GS Airbase must project 1:1 as AIRPORT landmark');
+  assert.ok(linkedCtx.linkedLandmarks.some((l) => l.id === 'b_b_link_silo' && l.kind === 'NUCLEAR'), 'GS Silo must project 1:1 as NUCLEAR landmark');
+  assert.ok(linkedCtx.linkedLandmarks.some((l) => l.id === 'b_b_link_dock' && l.kind === 'DOCKYARD'), 'GS Dockyard must project 1:1 as DOCKYARD landmark');
+  assert.equal(linkedCtx.waterGrid.length, 42 * 28, 'waterGrid must cover full 42x28 tactical map');
+
+  // Sync casualties back from RTS battle to linked GS troop
+  applyTacticalOutcomeToGrandStrategy(eng, {
+    ctx: linkedCtx,
+    playerFaction: linkedCtx.playerFaction,
+    playerLandPct: 60,
+    enemyLandPct: 10,
+    natoScore: 200,
+    pactScore: 0,
+    enemyDestroyed: 0,
+    unitsLost: 0,
+    sectorsOwnedByPlayer: 3,
+    sectorsOwnedByEnemy: 0,
+    phase: 'PLAYING',
+    linkedUnitOutcomes: [
+      {
+        gsTroopId: linkedTroopId,
+        surviving: true,
+        hpRatio: 0.5,
+        finalRtsX: 120,
+        finalRtsZ: -60,
+      },
+    ],
+  });
+  const syncedTroop = eng.troops.find((t) => t.id === linkedTroopId);
+  assert.ok(syncedTroop, 'Surviving linked troop must remain in GS world');
+  assert.equal(Math.round(syncedTroop!.health), 50, 'RTS casualty ratio must sync back 1:1 to GS division HP');
+});
+
+
+
 
 
 

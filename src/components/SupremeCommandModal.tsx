@@ -181,6 +181,7 @@ interface SupremeCommandModalProps {
   initialTab?: SupremeTab;
   initialInspectedCountryId?: number | null;
   onOpenInfluence?: (countryId: number) => void;
+  onSwitchToGsMode?: () => void;
   onClose: () => void;
   onRefresh: () => void;
 }
@@ -190,6 +191,7 @@ export const SupremeCommandModal: React.FC<SupremeCommandModalProps> = ({
   initialTab = 'focus',
   initialInspectedCountryId,
   onOpenInfluence,
+  onSwitchToGsMode,
   onClose,
   onRefresh,
 }) => {
@@ -250,19 +252,19 @@ export const SupremeCommandModal: React.FC<SupremeCommandModalProps> = ({
     .sort((a, b) => b.gdpBillions - a.gdpBillions);
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-black/50">
-      <div className="w-full max-w-5xl xl:max-w-6xl 2xl:max-w-7xl h-[78vh] 2xl:h-[82vh] bg-[#0b121c]/95 border border-slate-600/90 rounded-sm shadow-2xl flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-30 flex items-center justify-center p-1.5 sm:p-4 bg-black/50">
+      <div className="w-full max-w-5xl xl:max-w-6xl 2xl:max-w-7xl h-[94dvh] sm:h-[78vh] 2xl:h-[82vh] bg-[#0b121c]/95 border border-slate-600/90 rounded-sm shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="px-4 py-3 bg-[#101a28] border-b border-slate-700 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <FlagSvg country={player} className="w-9 h-5" />
-            <div>
-              <h2 className="font-display text-xl font-bold uppercase tracking-wider text-slate-100">
+        <div className="px-3 sm:px-4 py-2 sm:py-3 bg-[#101a28] border-b border-slate-700 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <FlagSvg country={player} className="w-7 h-4 sm:w-9 sm:h-5 shrink-0" />
+            <div className="min-w-0">
+              <h2 className="font-display text-base sm:text-xl font-bold uppercase tracking-wider text-slate-100 truncate">
                 Supreme Command Headquarters
               </h2>
-              <div className="text-xs text-slate-400 font-mono-num">
-                Political Power: <span className="text-sky-300 font-semibold">{pp}</span> &bull; Mil Factories:{' '}
-                <span className="text-amber-300 font-semibold">{usedMil}/{totalMil}</span> &bull; Manpower:{' '}
+              <div className="text-[10.5px] sm:text-xs text-slate-400 font-mono-num truncate">
+                PP: <span className="text-sky-300 font-semibold">{pp}</span> &bull; Mil:{' '}
+                <span className="text-amber-300 font-semibold">{usedMil}/{totalMil}</span> &bull; MP:{' '}
                 <span className="text-emerald-300 font-semibold">{Math.round(eq.manpower).toLocaleString()}</span>
               </div>
             </div>
@@ -270,14 +272,14 @@ export const SupremeCommandModal: React.FC<SupremeCommandModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-sm text-xs font-semibold text-slate-200 cursor-pointer"
+            className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-sm text-xs font-semibold text-slate-200 shrink-0 cursor-pointer"
           >
             Close
           </button>
         </div>
 
         {/* 7 Tabs */}
-        <div className="flex items-center gap-1 px-3 pt-2 bg-[#0d1521] border-b border-slate-700 overflow-x-auto">
+        <div className="flex items-center gap-1 px-2 sm:px-3 pt-1.5 sm:pt-2 bg-[#0d1521] border-b border-slate-700 overflow-x-auto no-scrollbar shrink-0">
           {tabs.map((t) => (
             <button
               key={t.id}
@@ -297,9 +299,9 @@ export const SupremeCommandModal: React.FC<SupremeCommandModalProps> = ({
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-4">
+        <div className="flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-4">
           {tab === 'focus' && (
-            <div>
+            <div className="overflow-x-auto">
               <div className="text-xs text-slate-400 mb-3">
                 Select a National Focus to steer industrial mobilization, domestic stability, military doctrine, or historical directives.
               </div>
@@ -713,7 +715,30 @@ export const SupremeCommandModal: React.FC<SupremeCommandModalProps> = ({
           )}
 
           {tab === 'recruit' && (
-            <div className="grid md:grid-cols-2 gap-4">
+            <div className="space-y-3">
+              {engine.isRtsMode && (
+                <div
+                  data-testid="rts-recruit-lock-banner"
+                  className="bg-amber-950/80 border border-amber-500/80 p-3 rounded-sm flex flex-wrap items-center justify-between gap-2 text-xs text-amber-100"
+                >
+                  <div>
+                    <span className="font-display font-bold uppercase tracking-wider text-amber-300">
+                      GS Mode Only:
+                    </span>{' '}
+                    Training and deploying troops is disabled in zoomed-in RTS Mode. Zoom out or return to Grand Strategy view.
+                  </div>
+                  {onSwitchToGsMode && (
+                    <button
+                      type="button"
+                      onClick={onSwitchToGsMode}
+                      className="px-2.5 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-display font-bold uppercase text-[11px] rounded-sm cursor-pointer shrink-0"
+                    >
+                      Switch to GS Mode
+                    </button>
+                  )}
+                </div>
+              )}
+              <div className="grid md:grid-cols-2 gap-4">
               <div className="space-y-2.5">
                 <h4 className="font-display text-sm font-bold uppercase tracking-wider text-slate-300">
                   Train New Division
@@ -749,7 +774,7 @@ export const SupremeCommandModal: React.FC<SupremeCommandModalProps> = ({
                       </div>
                       <button
                         type="button"
-                        disabled={!ok}
+                        disabled={!ok || engine.isRtsMode}
                         onClick={(e) => {
                           e.stopPropagation();
                           setSelectedTplId(t.templateId);
@@ -758,7 +783,7 @@ export const SupremeCommandModal: React.FC<SupremeCommandModalProps> = ({
                         }}
                         className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white font-display font-bold uppercase text-xs rounded-sm cursor-pointer shrink-0"
                       >
-                        Train
+                        {engine.isRtsMode ? 'GS Only' : 'Train'}
                       </button>
                     </div>
                   );
@@ -784,18 +809,19 @@ export const SupremeCommandModal: React.FC<SupremeCommandModalProps> = ({
                       </div>
                       <button
                         type="button"
-                        disabled={item.progress < 0.2}
+                        disabled={item.progress < 0.2 || engine.isRtsMode}
                         onClick={() => {
                           engine.deployTrainingEarly(item.id);
                           onRefresh();
                         }}
                         className="px-2.5 py-1 bg-sky-600 hover:bg-sky-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-[11px] font-bold uppercase rounded-sm cursor-pointer"
                       >
-                        Deploy Early (&ge;20%)
+                        {engine.isRtsMode ? 'GS Mode Only' : 'Deploy Early (≥20%)'}
                       </button>
                     </div>
                   ))
                 )}
+              </div>
               </div>
             </div>
           )}

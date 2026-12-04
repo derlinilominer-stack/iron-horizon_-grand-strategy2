@@ -118,35 +118,35 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   }, [scenarioId, gameMode, worldView, difficulty, aiAggression, aiEconomyScale, fogOfWarEnabled, fogIntensity, historicalWarsEnabled, customModConfig, showManual, showModStudio]);
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center pointer-events-auto bg-[#060a12]/80 p-4">
-      <div className="w-full max-w-5xl xl:max-w-6xl 2xl:max-w-7xl hoi-panel-brass rounded-none overflow-hidden flex flex-col max-h-[92vh]">
+    <div className="fixed inset-0 z-40 flex items-center justify-center pointer-events-auto bg-[#060a12]/80 p-1.5 sm:p-4">
+      <div className="w-full max-w-5xl xl:max-w-6xl 2xl:max-w-7xl hoi-panel-brass rounded-none overflow-hidden flex flex-col max-h-[96dvh] sm:max-h-[92vh]">
         {/* Top Command Header */}
-        <div className="px-6 py-4 hoi-header flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
+        <div className="px-3 py-2 sm:px-6 sm:py-4 hoi-header flex flex-wrap items-center justify-between gap-2 sm:gap-4 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-4 min-w-0">
             <img
               src="/assets/gns1_icon.png"
               alt="Global Nuclear Strategic 1"
-              className="w-12 h-12 object-contain shrink-0 drop-shadow-[0_2px_10px_rgba(245,158,11,0.35)]"
+              className="w-9 h-9 sm:w-12 sm:h-12 object-contain shrink-0 drop-shadow-[0_2px_10px_rgba(245,158,11,0.35)]"
             />
-            <div>
-              <div className="flex items-center gap-2 text-[11px] font-mono-num font-semibold tracking-[0.2em] text-amber-400 uppercase">
-                <span>Grand Strategy Command Suite &bull; 1890&ndash;2026</span>
-                <span className="px-1.5 py-0.5 bg-amber-500/15 border border-amber-500/40 text-amber-200 text-[9.5px] tracking-wider lowercase">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-[9.5px] sm:text-[11px] font-mono-num font-semibold tracking-[0.12em] sm:tracking-[0.2em] text-amber-400 uppercase">
+                <span className="truncate">Grand Strategy &bull; 1890&ndash;2026</span>
+                <span className="px-1.5 py-0.5 bg-amber-500/15 border border-amber-500/40 text-amber-200 text-[9px] tracking-wider lowercase shrink-0">
                   made by openstudiog
                 </span>
               </div>
-              <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-wider text-slate-100 uppercase leading-none mt-0.5">
+              <h1 className="font-display text-xl sm:text-3xl md:text-4xl font-bold tracking-wider text-slate-100 uppercase leading-none mt-0.5 truncate">
                 GLOBAL NUCLEAR STRATEGIC 1
               </h1>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
             <button
               type="button"
               data-testid="open-mod-studio-btn"
               onClick={() => setShowModStudio(true)}
-              className={`hoi-btn px-3 py-2 text-xs font-display font-bold uppercase tracking-wider flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+              className={`hoi-btn px-2 py-1 sm:px-3 sm:py-2 text-[11px] sm:text-xs font-display font-bold uppercase tracking-wider flex items-center gap-1 sm:gap-1.5 whitespace-nowrap cursor-pointer ${
                 customModConfig
                   ? 'border-[#e2be6e] text-amber-200'
                   : 'text-amber-300'
@@ -157,7 +157,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             <button
               type="button"
               onClick={onOpenPerformance}
-              className="hoi-btn px-3 py-2 text-xs font-display font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              className="hoi-btn px-2 py-1 sm:px-3 sm:py-2 text-[11px] sm:text-xs font-display font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1 sm:gap-1.5 whitespace-nowrap cursor-pointer"
             >
               <Cpu className="w-3.5 h-3.5" /> Optimizer
             </button>
@@ -166,7 +166,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 type="button"
                 data-testid="start-tutorial-btn"
                 onClick={() => onStartTutorial(currentCfg)}
-                className="hoi-btn px-3 py-2 text-xs font-display font-bold uppercase tracking-wider text-emerald-300 border-emerald-500/60 flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                className="hoi-btn px-2 py-1 sm:px-3 sm:py-2 text-[11px] sm:text-xs font-display font-bold uppercase tracking-wider text-emerald-300 border-emerald-500/60 flex items-center gap-1 sm:gap-1.5 whitespace-nowrap cursor-pointer"
               >
                 <Compass className="w-3.5 h-3.5" /> Tutorial
               </button>
@@ -174,15 +174,15 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             <button
               type="button"
               onClick={() => setShowManual(true)}
-              className="hoi-btn px-3 py-2 text-xs font-display font-bold uppercase tracking-wider text-sky-300 flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              className="hoi-btn px-2 py-1 sm:px-3 sm:py-2 text-[11px] sm:text-xs font-display font-bold uppercase tracking-wider text-sky-300 flex items-center gap-1 sm:gap-1.5 whitespace-nowrap cursor-pointer"
             >
-              <BookOpen className="w-3.5 h-3.5" /> Field Manual
+              <BookOpen className="w-3.5 h-3.5" /> Manual
             </button>
             <button
               type="button"
               onClick={onToggleFullscreen}
               title="Toggle Fullscreen (F11)"
-              className="hoi-btn p-2 text-slate-300 cursor-pointer"
+              className="hoi-btn p-1.5 sm:p-2 text-slate-300 cursor-pointer"
             >
               <Maximize2 className="w-3.5 h-3.5" />
             </button>
@@ -190,7 +190,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </div>
 
         {/* Main Body */}
-        <div className="flex-1 overflow-y-auto p-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-5">
           {/* Left 7 cols: Historical & Modern Eras */}
           <div className="lg:col-span-7 space-y-3">
             <div className="flex items-center justify-between">
@@ -264,7 +264,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   Open Mod Studio &rarr;
                 </button>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 max-h-48 sm:max-h-56 overflow-y-auto pr-1">
                 {MOD_PRESET_TEMPLATES.filter((t) => t.id !== 'preset_sandbox_godmode').map((preset) => {
                   const isSevenHour = preset.id === 'preset_seven_hour_war';
                   const isLeonida = preset.id === 'preset_gta6_leonida';
@@ -665,13 +665,13 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 type="button"
                 data-start="true"
                 onClick={() => onStartSingleplayer(currentCfg)}
-                className={`w-full py-3.5 font-display text-xl font-bold tracking-[0.12em] uppercase transition-colors flex items-center justify-center gap-2 cursor-pointer ${
+                className={`w-full py-2.5 sm:py-3.5 font-display text-base sm:text-xl font-bold tracking-[0.12em] uppercase transition-colors flex items-center justify-center gap-2 cursor-pointer ${
                   gameMode === 'sandbox'
                     ? 'bg-emerald-600 hover:bg-emerald-500 border border-emerald-300 text-white'
                     : 'hoi-btn-brass'
                 }`}
               >
-                <Play className="w-5 h-5 fill-current" />
+                <Play className="w-4 h-4 sm:w-5 sm:h-5 fill-current" />
                 {gameMode === 'sandbox'
                   ? 'Launch Sandbox Theater'
                   : gameMode === 'territory'
@@ -682,7 +682,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenMultiplayer(currentCfg)}
-                className="w-full py-2.5 hoi-btn-nato font-display text-sm font-bold tracking-wider uppercase flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-2 sm:py-2.5 hoi-btn-nato font-display text-xs sm:text-sm font-bold tracking-wider uppercase flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Users className="w-4 h-4" /> Multiplayer Lobby
               </button>
@@ -691,7 +691,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </div>
 
         {/* Footer Controls Strip */}
-        <div className="px-6 py-2.5 bg-[#070b12] border-t border-slate-800 text-[11px] text-slate-400 flex flex-wrap items-center justify-between gap-2">
+        <div className="hidden sm:flex px-6 py-2.5 bg-[#070b12] border-t border-slate-800 text-[11px] text-slate-400 flex-wrap items-center justify-between gap-2 shrink-0">
           <span>WASD / Right-Drag Pan &bull; Scroll Zoom &bull; Left-Drag Select &bull; Click Fleets / SSBNs / Labs</span>
           <span className="font-mono-num text-slate-500">Space: Pause &bull; G: Army Group &bull; I: Map Modes</span>
         </div>

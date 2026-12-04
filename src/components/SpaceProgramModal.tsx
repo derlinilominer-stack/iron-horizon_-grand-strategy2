@@ -30,7 +30,7 @@ export const SpaceProgramModal: React.FC<SpaceProgramModalProps> = ({
   const sats = engine.spaceProgram.satellites.filter((s) => s.ownerCountryId === player.id);
 
   return (
-    <div className="fixed left-46 top-15 z-25 w-[420px] max-w-[92vw] bg-[#0a1019] border border-sky-500/60 rounded-sm shadow-2xl overflow-hidden flex flex-col max-h-[70vh]">
+    <div className="fixed left-12 right-1.5 sm:right-auto sm:left-40 md:left-46 top-11 sm:top-15 z-25 sm:w-[420px] max-w-[calc(100vw-3.5rem)] bg-[#0a1019] border border-sky-500/60 rounded-sm shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-7.5rem)] sm:max-h-[75vh]">
       <div className="px-3.5 py-2.5 bg-[#0e1828] border-b border-slate-700 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2">
           <Rocket className="w-4 h-4 text-sky-400" />

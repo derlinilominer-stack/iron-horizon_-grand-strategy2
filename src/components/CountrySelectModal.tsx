@@ -29,6 +29,7 @@ export const CountrySelectModal: React.FC<CountrySelectModalProps> = ({
   onEnterTerritoryDrop,
 }) => {
   const [query, setQuery] = useState('');
+  const [mobilePane, setMobilePane] = useState<'list' | 'dossier'>('list');
   const isBlankWorld = engine.grid.blankWorld;
 
   const allCountries = useMemo(
@@ -74,34 +75,60 @@ export const CountrySelectModal: React.FC<CountrySelectModalProps> = ({
       : 0;
 
   return (
-    <div className="fixed inset-0 z-30 pointer-events-none flex items-end sm:items-center justify-between p-4">
+    <div className="fixed inset-0 z-30 pointer-events-none flex flex-col sm:flex-row items-stretch sm:items-center justify-end sm:justify-between gap-2 p-2 sm:p-4">
+      {/* Mobile-only compact Pane Switcher (< sm) */}
+      <div className="pointer-events-auto sm:hidden grid grid-cols-2 gap-1 hoi-panel-brass p-1 shrink-0">
+        <button
+          type="button"
+          onClick={() => setMobilePane('list')}
+          className={`py-1.5 font-display text-xs font-bold uppercase tracking-wider cursor-pointer ${
+            mobilePane === 'list' ? 'bg-amber-500 text-slate-950' : 'text-slate-300'
+          }`}
+        >
+          Nations ({allCountries.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobilePane('dossier')}
+          className={`py-1.5 font-display text-xs font-bold uppercase tracking-wider truncate px-1 cursor-pointer ${
+            mobilePane === 'dossier' ? 'bg-amber-500 text-slate-950' : 'text-slate-300'
+          }`}
+        >
+          Dossier: {activeCountry?.name ?? 'Select'}
+        </button>
+      </div>
+
       {/* Left Nation Directory */}
-      <div className="pointer-events-auto w-[356px] 2xl:w-[410px] max-h-[82vh] hoi-panel-brass rounded-none flex flex-col overflow-hidden">
-        <div className="px-4 py-3 hoi-header flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Globe2 className="w-4 h-4 text-sky-400" />
-            <div>
-              <h2 className="font-display text-lg font-bold tracking-wider uppercase text-slate-100 leading-tight">
+      <div
+        className={`pointer-events-auto w-full sm:w-[46vw] md:w-[356px] 2xl:w-[410px] max-h-[68dvh] sm:max-h-[88dvh] hoi-panel-brass rounded-none flex-col overflow-hidden ${
+          mobilePane === 'list' ? 'flex' : 'hidden sm:flex'
+        }`}
+      >
+        <div className="px-3 sm:px-4 py-2 sm:py-3 hoi-header flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <Globe2 className="w-4 h-4 text-sky-400 shrink-0" />
+            <div className="min-w-0">
+              <h2 className="font-display text-base sm:text-lg font-bold tracking-wider uppercase text-slate-100 leading-tight truncate">
                 {isBlankWorld ? 'Choose Starting Identity' : 'Select Sovereign Nation'}
               </h2>
-              <div className="font-mono-num text-[10px] text-amber-300">
+              <div className="font-mono-num text-[10px] text-amber-300 truncate">
                 {isBlankWorld ? 'BLANK WORLD (TERRITORY.IO) · START FROM SCRATCH' : `${engine.scenario.year} · ${engine.scenario.title}`}
               </div>
             </div>
           </div>
-          <span className="font-mono-num text-xs text-slate-400">{allCountries.length}</span>
+          <span className="font-mono-num text-xs text-slate-400 shrink-0">{allCountries.length}</span>
         </div>
 
         {/* Quick Major Powers */}
-        <div className="p-2.5 border-b border-slate-800 bg-[#0d1521]">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+        <div className="p-2 sm:p-2.5 border-b border-slate-800 bg-[#0d1521] shrink-0">
+          <div className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
             {isBlankWorld
               ? 'Quick Banners'
               : isLeonida
                 ? 'Leonida Factions (2026)'
                 : `Great Powers (${engine.scenario.year})`}
           </div>
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-3 gap-1 sm:gap-1.5">
             {engine.scenario.featuredCountryIds.map((fid) => {
               const c = engine.grid.getCountry(fid);
               if (!c || (!isBlankWorld && c.pixelCount <= 0)) return null;
@@ -111,13 +138,13 @@ export const CountrySelectModal: React.FC<CountrySelectModalProps> = ({
                   key={fid}
                   type="button"
                   onClick={() => onInspectCountry(fid)}
-                  className={`flex items-center gap-1.5 px-2 py-1.5 rounded-sm border text-left text-xs transition-colors cursor-pointer ${
+                  className={`flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2 py-1 sm:py-1.5 rounded-sm border text-left text-[11px] sm:text-xs transition-colors cursor-pointer ${
                     isSel
                       ? 'bg-sky-500/20 border-sky-400 text-slate-100'
                       : 'bg-slate-900/80 border-slate-700/80 text-slate-300 hover:border-slate-500'
                   }`}
                 >
-                  <FlagSvg country={c} className="w-5 h-3.5" />
+                  <FlagSvg country={c} className="w-4 h-3 sm:w-5 sm:h-3.5 shrink-0" />
                   <span className="truncate font-medium">{c.name === 'United States' ? 'USA' : c.name}</span>
                 </button>
               );
@@ -126,34 +153,37 @@ export const CountrySelectModal: React.FC<CountrySelectModalProps> = ({
         </div>
 
         {/* Search */}
-        <div className="p-2.5 border-b border-slate-800">
+        <div className="p-2 border-b border-slate-800 shrink-0">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={isBlankWorld ? 'Search banner or customize right...' : 'Search any country or click map...'}
-              className="w-full pl-8 pr-3 py-1.5 bg-slate-950 border border-slate-700 rounded-sm text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-400"
+              placeholder={isBlankWorld ? 'Search banner or customize right...' : 'Search any country or tap map...'}
+              className="w-full pl-8 pr-3 py-1 bg-slate-950 border border-slate-700 rounded-sm text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-400"
             />
           </div>
         </div>
 
         {/* Full List */}
-        <div className="flex-1 overflow-y-auto divide-y divide-slate-800/70">
+        <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-800/70">
           {filtered.map((c) => {
             const isSel = c.id === activeCountry?.id;
             return (
               <button
                 key={c.id}
                 type="button"
-                onClick={() => onInspectCountry(c.id)}
-                className={`w-full px-3 py-2 flex items-center justify-between text-left transition-colors cursor-pointer ${
+                onClick={() => {
+                  onInspectCountry(c.id);
+                  setMobilePane('dossier');
+                }}
+                className={`w-full px-3 py-1.5 sm:py-2 flex items-center justify-between text-left transition-colors cursor-pointer ${
                   isSel ? 'bg-sky-500/20 text-white' : 'hover:bg-slate-800/60 text-slate-300'
                 }`}
               >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <FlagSvg country={c} className="w-6 h-4" />
+                <div className="flex items-center gap-2 min-w-0">
+                  <FlagSvg country={c} className="w-5 h-3.5 sm:w-6 sm:h-4 shrink-0" />
                   <span className="text-xs font-medium truncate">{c.name}</span>
                 </div>
                 <span className="font-mono-num text-[11px] text-slate-400 shrink-0">
@@ -165,18 +195,35 @@ export const CountrySelectModal: React.FC<CountrySelectModalProps> = ({
             );
           })}
         </div>
+
+        {/* Quick Play bar inside mobile list view */}
+        {activeCountry && !isBlankWorld && (
+          <div className="sm:hidden p-2 bg-[#070b12] border-t border-slate-800 shrink-0">
+            <button
+              type="button"
+              onClick={() => onConfirmCountry(activeCountry.id)}
+              className="w-full py-2 hoi-btn-brass font-display text-sm font-bold tracking-wider uppercase cursor-pointer"
+            >
+              Play as {activeCountry.name}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Right Country Dossier & Launch CTA */}
       {activeCountry && (
-        <div className="pointer-events-auto w-84 2xl:w-96 hoi-panel-brass rounded-none overflow-hidden">
-          <div className="px-4 py-3 hoi-header flex items-center gap-3">
-            <FlagSvg country={activeCountry} className="w-11 h-7" />
+        <div
+          className={`pointer-events-auto w-full sm:w-[46vw] md:w-84 2xl:w-96 max-h-[68dvh] sm:max-h-[88dvh] hoi-panel-brass rounded-none flex-col overflow-hidden ${
+            mobilePane === 'dossier' ? 'flex' : 'hidden sm:flex'
+          }`}
+        >
+          <div className="px-3 sm:px-4 py-2 sm:py-3 hoi-header flex items-center gap-2.5 sm:gap-3 shrink-0">
+            <FlagSvg country={activeCountry} className="w-9 h-6 sm:w-11 sm:h-7 shrink-0" />
             <div className="min-w-0">
-              <h3 className="font-display text-2xl font-bold uppercase tracking-wide text-slate-100 truncate">
+              <h3 className="font-display text-lg sm:text-2xl font-bold uppercase tracking-wide text-slate-100 truncate">
                 {isBlankWorld ? customName || activeCountry.name : activeCountry.name}
               </h3>
-              <div className="text-xs text-slate-400">
+              <div className="text-[11px] sm:text-xs text-slate-400 truncate">
                 {isBlankWorld
                   ? 'Frontier Settler State'
                   : alliance
@@ -189,7 +236,7 @@ export const CountrySelectModal: React.FC<CountrySelectModalProps> = ({
             </div>
           </div>
 
-          <div className="p-4 space-y-3 text-xs">
+          <div className="p-3 sm:p-4 space-y-2.5 sm:space-y-3 text-xs overflow-y-auto flex-1 min-h-0">
             <div className="p-2 bg-[#0e1624] border border-slate-800 rounded-sm">
               <LeaderPortraitBadge
                 countryId={activeCountry.id}

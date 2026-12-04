@@ -63,26 +63,26 @@ export const PerformanceSettingsModal: React.FC<PerformanceSettingsModalProps> =
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70">
-      <div className="w-full max-w-xl 2xl:max-w-2xl hoi-panel-brass rounded-none overflow-hidden max-h-[92vh] flex flex-col">
-        <div className="px-4 py-3 hoi-header flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2">
-            <Zap className="w-4 h-4 text-amber-400" />
-            <h2 className="font-display text-lg font-bold uppercase tracking-wider text-slate-100">
-              Performance Super-Optimizer, UI Theme &amp; Android Mode
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-1.5 sm:p-4 bg-black/70">
+      <div className="w-full max-w-xl 2xl:max-w-2xl hoi-panel-brass rounded-none overflow-hidden max-h-[95dvh] sm:max-h-[92vh] flex flex-col">
+        <div className="px-3 sm:px-4 py-2 sm:py-3 hoi-header flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <Zap className="w-4 h-4 text-amber-400 shrink-0" />
+            <h2 className="font-display text-base sm:text-lg font-bold uppercase tracking-wider text-slate-100 truncate">
+              Performance, UI Theme &amp; Android Mode
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1 text-slate-400 hover:text-white cursor-pointer"
+            className="p-1 text-slate-400 hover:text-white cursor-pointer shrink-0"
             aria-label="Close Performance Settings"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-4 space-y-4 text-xs overflow-y-auto">
+        <div className="p-3 sm:p-4 space-y-3 sm:space-y-4 text-xs overflow-y-auto flex-1 min-h-0">
           {/* Live Renderer Telemetry inside settings panel */}
           {metrics && (
             <div className="grid grid-cols-3 gap-2 bg-[#070d16] border border-slate-800 p-2.5 rounded-sm font-mono-num tabular-nums">

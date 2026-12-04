@@ -64,11 +64,13 @@ interface TopCommandBarProps {
   musicMuted: boolean;
   androidMode?: boolean;
   tutorialOpen?: boolean;
+  isRtsMode?: boolean;
   multiplayerRoomCode?: string | null;
   onTogglePause: () => void;
   onSetSpeed: (s: 1 | 2 | 5) => void;
   onSetMapMode: (m: MapMode) => void;
   onJumpTheater: (target: Vec3, height: number) => void;
+  onToggleRtsMode?: () => void;
   onToggleAudioMute: () => void;
   onToggleMusicMute: () => void;
   onNextTrack?: () => void;
@@ -91,11 +93,13 @@ export const TopCommandBar: React.FC<TopCommandBarProps> = ({
   musicMuted,
   androidMode = false,
   tutorialOpen = false,
+  isRtsMode = false,
   multiplayerRoomCode,
   onTogglePause,
   onSetSpeed,
   onSetMapMode,
   onJumpTheater,
+  onToggleRtsMode,
   onToggleAudioMute,
   onToggleMusicMute,
   onNextTrack,
@@ -134,17 +138,15 @@ export const TopCommandBar: React.FC<TopCommandBarProps> = ({
 
   return (
     <header
-      className={`fixed top-0 left-0 right-0 z-20 h-12 hoi-header px-2.5 flex items-center justify-between gap-2 select-none ${
-        androidMode ? 'overflow-x-auto' : ''
-      }`}
+      className={`fixed top-0 left-0 right-0 z-20 h-10 sm:h-12 hoi-header px-1.5 sm:px-2.5 flex items-center justify-between gap-1.5 sm:gap-2 select-none overflow-x-auto no-scrollbar lg:overflow-visible`}
     >
       {/* Left: Flag + Nation + Tabular Telemetry + DEFCON */}
-      <div className={`flex items-center gap-1.5 min-w-0 flex-1 ${androidMode ? 'overflow-x-auto shrink-0' : 'overflow-hidden'}`}>
-        <div className="flex items-center gap-1.5 pr-2 border-r border-[#c8a557]/35 shrink-0">
-          <FlagSvg country={player} className="w-6 h-[16px]" />
+      <div className={`flex items-center gap-1.5 shrink-0 lg:shrink lg:min-w-0 lg:flex-1 ${androidMode ? 'lg:overflow-x-auto' : 'lg:overflow-hidden'}`}>
+        <div className="flex items-center gap-1.5 pr-1.5 sm:pr-2 border-r border-[#c8a557]/35 shrink-0">
+          <FlagSvg country={player} className="w-5 h-[14px] sm:w-6 sm:h-[16px]" />
           <div className="leading-tight">
             <div className="flex items-center gap-1">
-              <span className="font-display text-[13px] font-bold tracking-wide uppercase text-slate-100 truncate max-w-[96px] xl:max-w-[140px] 2xl:max-w-[190px]">
+              <span className="font-display text-[12px] sm:text-[13px] font-bold tracking-wide uppercase text-slate-100 truncate max-w-[82px] sm:max-w-[110px] xl:max-w-[140px] 2xl:max-w-[190px]">
                 {player.name}
               </span>
               {engine.gameMode === 'sandbox' && (
@@ -153,7 +155,7 @@ export const TopCommandBar: React.FC<TopCommandBarProps> = ({
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-1.5 text-[10px] leading-none">
+            <div className="flex items-center gap-1 sm:gap-1.5 text-[9.5px] sm:text-[10px] leading-none">
               <span className="font-mono-num text-amber-300/90 tabular-nums">
                 {engine.customYearOverride ?? engine.scenario.year}
               </span>
@@ -164,7 +166,7 @@ export const TopCommandBar: React.FC<TopCommandBarProps> = ({
               )}
               {engine.lunarExileMode && (
                 <span className="font-mono-num text-amber-300 font-semibold whitespace-nowrap">
-                  · LUNAR EXILE
+                  · LUNAR
                 </span>
               )}
               {atWarCount > 0 && (
@@ -176,10 +178,10 @@ export const TopCommandBar: React.FC<TopCommandBarProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 text-[11px] font-mono-num tabular-nums min-w-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 text-[10.5px] sm:text-[11px] font-mono-num tabular-nums min-w-0">
           <div className="whitespace-nowrap">
-            <span className="text-slate-400 mr-1">FUNDS</span>
-            <span className="text-emerald-400 font-semibold">${(player.treasury / 1e9).toFixed(2)}B</span>
+            <span className="text-slate-400 mr-0.5 sm:mr-1">$</span>
+            <span className="text-emerald-400 font-semibold">{(player.treasury / 1e9).toFixed(2)}B</span>
           </div>
           <div className="whitespace-nowrap">
             <span className="text-slate-400 mr-1">PP</span>
@@ -337,6 +339,22 @@ export const TopCommandBar: React.FC<TopCommandBarProps> = ({
           ))}
           <FastForward className="w-3 h-3 text-slate-500 hidden sm:block" />
         </div>
+
+        {onToggleRtsMode && (
+          <button
+            type="button"
+            data-testid="gs-rts-toggle-btn"
+            onClick={onToggleRtsMode}
+            title={isRtsMode ? 'Currently in RTS Tactical View — Click to zoom out to GS Mode' : 'Currently in Grand Strategy View — Click to zoom into RTS Mode'}
+            className={`px-1.5 sm:px-2 py-1 border rounded-sm font-mono-num text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wider whitespace-nowrap cursor-pointer ${
+              isRtsMode
+                ? 'bg-amber-950/90 border-amber-400 text-amber-200'
+                : 'bg-sky-950/85 border-sky-500/70 text-sky-200'
+            }`}
+          >
+            {isRtsMode ? 'RTS MODE' : 'GS MODE'}
+          </button>
+        )}
 
         {onToggleTutorial && (
           <button

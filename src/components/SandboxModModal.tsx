@@ -68,6 +68,7 @@ interface SandboxModModalProps {
   rawCountries?: RawCountryJsonEntry[];
   activeModConfig?: CustomModScenarioConfig | null;
   onApplyModConfig?: (mod: CustomModScenarioConfig | null, launchNow?: boolean) => void;
+  onSwitchToGsMode?: () => void;
   onClose: () => void;
   onRefresh?: () => void;
 }
@@ -78,6 +79,7 @@ export const SandboxModModal: React.FC<SandboxModModalProps> = ({
   rawCountries,
   activeModConfig,
   onApplyModConfig,
+  onSwitchToGsMode,
   onClose,
   onRefresh,
 }) => {
@@ -196,19 +198,19 @@ export const SandboxModModal: React.FC<SandboxModModalProps> = ({
   const getCountryName = (id: number) => countryList.find((c) => c.id === id)?.name ?? `#${id}`;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-1.5 sm:p-4 bg-black/70">
       <div
         data-testid="sandbox-mod-modal"
-        className="w-full max-w-5xl xl:max-w-6xl 2xl:max-w-7xl max-h-[86vh] bg-[#0b121c] border border-amber-500/70 rounded-sm shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-5xl xl:max-w-6xl 2xl:max-w-7xl max-h-[94dvh] sm:max-h-[86vh] bg-[#0b121c] border border-amber-500/70 rounded-sm shadow-2xl flex flex-col overflow-hidden"
       >
-        <div className="px-4 py-3 bg-[#101a28] border-b border-slate-700 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <Wrench className="w-5 h-5 text-amber-400" />
-            <div>
-              <h2 className="font-display text-xl font-bold uppercase tracking-wider text-slate-100">
+        <div className="px-3 sm:px-4 py-2 sm:py-3 bg-[#101a28] border-b border-slate-700 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Wrench className="w-5 h-5 text-amber-400 shrink-0" />
+            <div className="min-w-0">
+              <h2 className="font-display text-base sm:text-xl font-bold uppercase tracking-wider text-slate-100 truncate">
                 {mode === 'ingame' ? 'Sandbox Command & Scenario Studio' : 'Mod & Custom Scenario Studio'}
               </h2>
-              <div className="text-[11px] text-slate-400">
+              <div className="text-[10px] sm:text-[11px] text-slate-400 truncate">
                 Forge alternate-history theaters, configure AI aggression, paint borders live, and share .ihmod.json mods
               </div>
             </div>
@@ -217,14 +219,14 @@ export const SandboxModModal: React.FC<SandboxModModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close Studio"
-            className="text-slate-400 hover:text-white p-1 cursor-pointer"
+            className="text-slate-400 hover:text-white p-1 cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {mode === 'ingame' && (
-          <div className="flex items-center gap-1 px-4 pt-2 bg-[#0d1521] border-b border-slate-700">
+          <div className="flex items-center gap-1 px-3 sm:px-4 pt-1.5 sm:pt-2 bg-[#0d1521] border-b border-slate-700 overflow-x-auto no-scrollbar shrink-0">
             <button
               type="button"
               onClick={() => setTab('sandbox')}
@@ -479,33 +481,50 @@ export const SandboxModModal: React.FC<SandboxModModalProps> = ({
                   </label>
                 </div>
 
-                {/* Spawn Division */}
-                <div className="flex gap-2">
-                  <select
-                    value={sbDivType}
-                    onChange={(e) => setSbDivType(e.target.value as DivisionType)}
-                    className="flex-1 bg-slate-950 border border-slate-700 rounded-sm px-2 py-1.5 text-slate-100"
-                  >
-                    {Object.values(DivisionType).map((dt) => (
-                      <option key={dt} value={dt}>
-                        {dt} Division
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      engine.applySandboxAction({
-                        kind: 'spawnDivision',
-                        countryId: sbCountryA,
-                        divisionType: sbDivType,
-                      });
-                      onRefresh?.();
-                    }}
-                    className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-display font-bold uppercase rounded-sm cursor-pointer"
-                  >
-                    Spawn in {getCountryName(sbCountryA).slice(0, 12)}
-                  </button>
+                {/* Spawn Division (GS Mode Only) */}
+                <div className="space-y-1">
+                  <div className="flex gap-2">
+                    <select
+                      value={sbDivType}
+                      onChange={(e) => setSbDivType(e.target.value as DivisionType)}
+                      className="flex-1 bg-slate-950 border border-slate-700 rounded-sm px-2 py-1.5 text-slate-100"
+                    >
+                      {Object.values(DivisionType).map((dt) => (
+                        <option key={dt} value={dt}>
+                          {dt} Division
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={engine.isRtsMode}
+                      onClick={() => {
+                        engine.applySandboxAction({
+                          kind: 'spawnDivision',
+                          countryId: sbCountryA,
+                          divisionType: sbDivType,
+                        });
+                        onRefresh?.();
+                      }}
+                      className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-display font-bold uppercase rounded-sm cursor-pointer"
+                    >
+                      {engine.isRtsMode ? 'GS Mode Only' : `Spawn in ${getCountryName(sbCountryA).slice(0, 12)}`}
+                    </button>
+                  </div>
+                  {engine.isRtsMode && (
+                    <div className="flex items-center justify-between text-[10px] text-amber-300 bg-amber-950/60 border border-amber-500/50 px-2 py-1 rounded-sm">
+                      <span>Spawning troops is disabled in RTS view (GS Mode only).</span>
+                      {onSwitchToGsMode && (
+                        <button
+                          type="button"
+                          onClick={onSwitchToGsMode}
+                          className="underline font-bold text-amber-200 hover:text-white cursor-pointer ml-2 shrink-0"
+                        >
+                          Switch to GS
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Spawn Naval Warships & SSBN */}

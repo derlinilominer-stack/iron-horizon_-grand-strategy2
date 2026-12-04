@@ -144,9 +144,9 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
   return (
     <aside
       data-testid="tutorial-overlay"
-      className="fixed left-46 top-14 z-24 w-[356px] max-w-[90vw] hoi-panel-brass rounded-none select-none overflow-hidden"
+      className="fixed left-12 right-1.5 sm:right-auto sm:left-40 md:left-46 top-11 sm:top-14 z-24 sm:w-[356px] max-w-[calc(100vw-3.5rem)] max-h-[calc(100dvh-7.5rem)] sm:max-h-[82vh] hoi-panel-brass rounded-none select-none overflow-hidden flex flex-col"
     >
-      <div className="px-3.5 py-2 hoi-header flex items-center justify-between gap-2">
+      <div className="px-3.5 py-2 hoi-header flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           {step.icon}
           <div className="min-w-0">
@@ -169,7 +169,7 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
       </div>
 
       {/* Step progress segments */}
-      <div className="grid grid-cols-8 gap-0.5 bg-[#070c14] px-3 pt-2">
+      <div className="grid grid-cols-8 gap-0.5 bg-[#070c14] px-3 pt-2 shrink-0">
         {TUTORIAL_STEPS.map((s, idx) => {
           const isCurrent = idx === clampedIdx;
           const isDone = s.isComplete(engine, activeModal);
@@ -191,7 +191,7 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
         })}
       </div>
 
-      <div className="p-3.5 space-y-2.5 text-xs">
+      <div className="p-3.5 space-y-2.5 text-xs overflow-y-auto flex-1 min-h-0">
         <div className="text-[11px] font-semibold uppercase tracking-wider text-sky-300 flex items-center justify-between gap-2">
           <span>{step.subtitle}</span>
           {done && (

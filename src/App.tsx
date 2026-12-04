@@ -59,6 +59,18 @@ import { SupremeCommandModal, SupremeTab } from './components/SupremeCommandModa
 import { CampaignStartConfig, TitleScreen } from './components/TitleScreen';
 import { TopCommandBar } from './components/TopCommandBar';
 import { TutorialOverlay } from './components/TutorialOverlay';
+import { BattleHud } from './components/BattleHud';
+import { WarnoEngine } from './game/engine';
+import {
+  applyTacticalOutcomeToGrandStrategy,
+  buildStrategicBattleContext,
+} from './game/strategicBridge';
+import {
+  FastLabelPosition,
+  HudSnapshot,
+  StrategicBattleContext,
+  TacticalBattleOutcome,
+} from './game/types';
 import { MultiplayerClient } from './net/multiplayerClient';
 import {
   PERFORMANCE_PRESETS,
@@ -108,6 +120,31 @@ export default function App() {
   if (!mpClientRef.current) {
     mpClientRef.current = new MultiplayerClient();
   }
+
+  // Unified View Layer: Grand Strategy World Map vs Zoomed-In 3D Tactical RTS
+  const [viewLayer, setViewLayer] = useState<'grand' | 'tactical'>('grand');
+  const viewLayerRef = useRef<'grand' | 'tactical'>('grand');
+  viewLayerRef.current = viewLayer;
+
+  const [tacticalMounted, setTacticalMounted] = useState(false);
+  const [tacticalOpaque, setTacticalOpaque] = useState(false);
+  const transitionTimerRef = useRef<number | null>(null);
+  const suspendTimerRef = useRef<number | null>(null);
+  const isExitingTacticalRef = useRef(false);
+  const tacticalCtxRef = useRef<StrategicBattleContext | null>(null);
+  const tacticalPausedGsRef = useRef(false);
+
+  // 3D Tactical RTS Refs & State
+  const rtsMountRef = useRef<HTMLDivElement | null>(null);
+  const rtsEngineRef = useRef<WarnoEngine | null>(null);
+  const rtsLabelSyncRef = useRef<((items: FastLabelPosition[]) => void) | null>(null);
+  const [rtsHud, setRtsHud] = useState<HudSnapshot | null>(null);
+  const [rtsSelectionBox, setRtsSelectionBox] = useState<{
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  } | null>(null);
 
   const [ready, setReady] = useState(false);
   const [bootSplashAccepted, setBootSplashAccepted] = useState(false);
@@ -299,6 +336,135 @@ export default function App() {
     };
   }, []);
 
+  // Enter 3D Tactical RTS from zoomed-in Grand Strategy map point
+  const enterTacticalFromWorld = useCallback(
+    (worldPos: Vec3) => {
+      if (viewLayerRef.current === 'tactical') return;
+      const eng = engineRef.current;
+      const sc = sceneRef.current;
+      if (!eng || !sc || !eng.hasPickedCountry) return;
+
+      if (transitionTimerRef.current !== null) {
+        window.clearTimeout(transitionTimerRef.current);
+        transitionTimerRef.current = null;
+      }
+      if (suspendTimerRef.current !== null) {
+        window.clearTimeout(suspendTimerRef.current);
+        suspendTimerRef.current = null;
+      }
+
+      isExitingTacticalRef.current = false;
+      const ctx = buildStrategicBattleContext(eng, worldPos);
+      tacticalCtxRef.current = ctx;
+
+      if (!eng.isPaused()) {
+        eng.pushPauseReason('manual');
+        tacticalPausedGsRef.current = true;
+      } else {
+        tacticalPausedGsRef.current = false;
+      }
+      eng.isRtsMode = true;
+
+      setActiveModal('none');
+      setTacticalOpaque(false);
+      setTacticalMounted(true);
+      setViewLayer('tactical');
+      forceRefresh();
+
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (viewLayerRef.current === 'tactical') {
+            setTacticalOpaque(true);
+          }
+        });
+      });
+
+      suspendTimerRef.current = window.setTimeout(() => {
+        suspendTimerRef.current = null;
+        if (viewLayerRef.current === 'tactical') {
+          sceneRef.current?.setSuspended(true);
+        }
+      }, 340);
+    },
+    [forceRefresh]
+  );
+
+  // Return from 3D Tactical RTS back to Grand Strategy World Map with clean zoom-out animation
+  const exitTacticalToStrategic = useCallback(
+    (outcome?: TacticalBattleOutcome) => {
+      if (isExitingTacticalRef.current) return;
+      isExitingTacticalRef.current = true;
+
+      if (suspendTimerRef.current !== null) {
+        window.clearTimeout(suspendTimerRef.current);
+        suspendTimerRef.current = null;
+      }
+      if (transitionTimerRef.current !== null) {
+        window.clearTimeout(transitionTimerRef.current);
+        transitionTimerRef.current = null;
+      }
+
+      const eng = engineRef.current;
+      const sc = sceneRef.current;
+      if (eng && sc) {
+        if (outcome) {
+          applyTacticalOutcomeToGrandStrategy(eng, outcome);
+        }
+        if (tacticalPausedGsRef.current) {
+          eng.popPauseReason('manual');
+          tacticalPausedGsRef.current = false;
+        }
+        eng.isRtsMode = false;
+        const focusPt = outcome?.ctx.worldPoint ?? tacticalCtxRef.current?.worldPoint ?? { x: sc.camTarget.x, y: 0, z: sc.camTarget.z };
+        sc.focusOnWorldPoint(focusPt, 5.2, true);
+        sc.setSuspended(false);
+        requestAnimationFrame(() => {
+          sc.focusOnWorldPoint(focusPt, 28, false);
+        });
+      }
+
+      setViewLayer('grand');
+      setTacticalOpaque(false);
+      forceRefresh();
+
+      transitionTimerRef.current = window.setTimeout(() => {
+        transitionTimerRef.current = null;
+        setTacticalMounted(false);
+        setRtsHud(null);
+        setRtsSelectionBox(null);
+        tacticalCtxRef.current = null;
+        isExitingTacticalRef.current = false;
+        forceRefresh();
+      }, 300);
+    },
+    [forceRefresh]
+  );
+
+  // Mount & cleanly dispose 3D WARNO RTS Engine while tacticalMounted === true
+  useEffect(() => {
+    if (!tacticalMounted) return;
+    const el = rtsMountRef.current;
+    if (!el) return;
+
+    const engine = new WarnoEngine(
+      el,
+      (snapshot) => setRtsHud(snapshot),
+      (box) => setRtsSelectionBox(box),
+      (items) => rtsLabelSyncRef.current?.(items),
+      (outcome) => exitTacticalToStrategic(outcome)
+    );
+    rtsEngineRef.current = engine;
+
+    if (tacticalCtxRef.current) {
+      engine.startStrategicBattle(tacticalCtxRef.current);
+    }
+
+    return () => {
+      engine.dispose();
+      rtsEngineRef.current = null;
+    };
+  }, [tacticalMounted, exitTacticalToStrategic]);
+
   const mountNewCampaign = useCallback(
     (opts: {
       autoPickCountryId?: number | null;
@@ -360,6 +526,9 @@ export default function App() {
         forceRefresh();
       };
       scene.onStateDirty = () => forceRefresh();
+      scene.onDeepZoomEnterTactical = (worldPos) => {
+        enterTacticalFromWorld(worldPos);
+      };
 
       const defaultInspect =
         engine.scenario.featuredCountryIds[0] ?? (engine.grid.mapPreset === 'leonida' ? 0 : 77);
@@ -574,7 +743,7 @@ export default function App() {
         return;
       }
       const eng = engineRef.current;
-      if (!eng || shellState === 'title') return;
+      if (!eng || shellState === 'title' || viewLayerRef.current === 'tactical') return;
 
       if (e.key === 'Escape') {
         if (showPerfModal) {
@@ -701,17 +870,38 @@ export default function App() {
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#07101c] text-slate-100">
-      {/* 3D World Canvas Mount */}
+      {/* 1. 3D Grand Strategy World Canvas Mount */}
       <div ref={mountRef} className="fixed inset-0 w-full h-full" />
 
-      {!ready && !loadError && (
+      {/* 2. Zoomed-In 3D WARNO Tactical RTS Canvas Mount (smooth zoom-dive + opacity transition) */}
+      {tacticalMounted && (
+        <div
+          className={`fixed inset-0 z-40 bg-[#0d1114] transition-all duration-300 ease-out ${
+            tacticalOpaque ? 'opacity-100 scale-100' : 'opacity-0 scale-105 pointer-events-none'
+          }`}
+        >
+          <div ref={rtsMountRef} className="w-full h-full" />
+
+          {rtsHud && rtsHud.phase !== 'TITLE' && (
+            <BattleHud
+              hud={rtsHud}
+              engine={rtsEngineRef.current}
+              selectionBox={rtsSelectionBox}
+              labelSyncHandlerRef={rtsLabelSyncRef}
+              onRequestExitToGs={() => exitTacticalToStrategic()}
+            />
+          )}
+        </div>
+      )}
+
+      {viewLayer === 'grand' && !ready && !loadError && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#07101c]">
           <div className="text-center space-y-2">
             <div className="font-display text-2xl font-bold uppercase tracking-widest text-amber-400">
               Initializing Global Theater...
             </div>
             <div className="text-xs text-slate-400">
-              Rasterizing sovereign territories & sea lanes
+              Rasterizing sovereign territories &amp; sea lanes
             </div>
           </div>
         </div>
@@ -726,7 +916,7 @@ export default function App() {
       )}
 
       {/* World-Projected Overlays (Zero-lag 60fps translate3d DOM anchors) */}
-      {ready && eng && shellState !== 'title' && (
+      {viewLayer === 'grand' && ready && eng && shellState !== 'title' && (
         <div
           ref={attachOverlayRoot}
           className="fixed inset-0 pointer-events-none z-10 overflow-hidden select-none"
@@ -1080,30 +1270,30 @@ export default function App() {
       )}
 
       {/* Pre-Main-Menu Boot Intro Splash */}
-      {ready && !bootSplashAccepted && shellState === 'title' && (
+      {viewLayer === 'grand' && ready && !bootSplashAccepted && shellState === 'title' && (
         <div
           data-testid="boot-splash-screen"
           onClick={() => {
             soundEngineRef.current?.unlock();
             setBootSplashAccepted(true);
           }}
-          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#04070d]/95 p-6 cursor-pointer select-none"
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#04070d]/95 p-3 sm:p-6 cursor-pointer select-none overflow-y-auto"
         >
-          <div className="max-w-lg w-full hoi-panel-brass p-8 text-center space-y-5 shadow-2xl">
+          <div className="max-w-lg w-full hoi-panel-brass p-5 sm:p-8 text-center space-y-3.5 sm:space-y-5 shadow-2xl my-auto">
             <img
               src="/assets/gns1_icon.png"
               alt="Global Nuclear Strategic 1"
-              className="w-24 h-24 mx-auto object-contain drop-shadow-[0_4px_20px_rgba(245,158,11,0.45)]"
+              className="w-16 h-16 sm:w-24 sm:h-24 mx-auto object-contain drop-shadow-[0_4px_20px_rgba(245,158,11,0.45)]"
             />
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-mono-num uppercase tracking-[0.26em] text-amber-400">
+            <div className="space-y-1">
+              <div className="text-[10px] sm:text-[11px] font-mono-num uppercase tracking-[0.26em] text-amber-400">
                 made by openstudiog
               </div>
-              <h1 className="font-display text-4xl font-bold uppercase tracking-wider text-slate-100">
+              <h1 className="font-display text-2xl sm:text-4xl font-bold uppercase tracking-wider text-slate-100">
                 Global Nuclear Strategic 1
               </h1>
             </div>
-            <div className="px-4 py-2 bg-[#0a1220] border border-slate-700/80 text-sm font-medium text-cyan-200 tracking-wide">
+            <div className="px-3 py-1.5 sm:px-4 sm:py-2 bg-[#0a1220] border border-slate-700/80 text-xs sm:text-sm font-medium text-cyan-200 tracking-wide">
               ( not made whit unity tho trust 😏)
             </div>
             <button
@@ -1114,7 +1304,7 @@ export default function App() {
                 soundEngineRef.current?.unlock();
                 setBootSplashAccepted(true);
               }}
-              className="hoi-btn-brass px-6 py-2.5 font-display text-sm font-bold uppercase tracking-[0.18em] cursor-pointer"
+              className="hoi-btn-brass px-5 py-2 sm:px-6 sm:py-2.5 font-display text-sm font-bold uppercase tracking-[0.18em] cursor-pointer"
             >
               Enter High Command
             </button>
@@ -1123,7 +1313,7 @@ export default function App() {
       )}
 
       {/* Main Menu / Title Screen */}
-      {ready && bootSplashAccepted && shellState === 'title' && (
+      {viewLayer === 'grand' && ready && bootSplashAccepted && shellState === 'title' && (
         <TitleScreen
           initialConfig={campaignConfig}
           uiTheme={uiTheme}
@@ -1141,7 +1331,7 @@ export default function App() {
       )}
 
       {/* Country Selection Phase */}
-      {ready && eng && shellState === 'playing' && !eng.hasPickedCountry && !eng.awaitingTerritoryDrop && (
+      {viewLayer === 'grand' && ready && eng && shellState === 'playing' && !eng.hasPickedCountry && !eng.awaitingTerritoryDrop && (
         <CountrySelectModal
           engine={eng}
           inspectedCountryId={inspectedCountryId}
@@ -1156,7 +1346,7 @@ export default function App() {
       )}
 
       {/* Blank World Territory Drop Prompt Banner */}
-      {ready && eng && shellState === 'playing' && eng.awaitingTerritoryDrop && !eng.hasPickedCountry && (
+      {viewLayer === 'grand' && ready && eng && shellState === 'playing' && eng.awaitingTerritoryDrop && !eng.hasPickedCountry && (
         <div className="fixed top-6 left-1/2 -translate-x-1/2 z-30 hoi-panel-brass px-5 py-2.5 rounded-none flex items-center gap-3 select-none">
           <span className="font-display text-sm font-bold uppercase tracking-wider text-emerald-300">
             Blank World Drop: Click any unclaimed slate landmass on the globe to establish your capital
@@ -1165,13 +1355,14 @@ export default function App() {
       )}
 
       {/* Active Gameplay HUD & Modals */}
-      {ready && eng && eng.hasPickedCountry && (shellState === 'playing' || shellState === 'paused') && (
+      {viewLayer === 'grand' && ready && eng && eng.hasPickedCountry && (shellState === 'playing' || shellState === 'paused') && (
         <>
           <TopCommandBar
             engine={eng}
             audioMuted={audioMuted}
             musicMuted={musicMuted}
             tutorialOpen={tutorialOpen}
+            isRtsMode={eng.isRtsMode}
             androidMode={Boolean(perfSettings.androidMode)}
             multiplayerRoomCode={activeMpCode}
             onTogglePause={() => {
@@ -1187,6 +1378,13 @@ export default function App() {
               forceRefresh();
             }}
             onJumpTheater={handleJumpTheater}
+            onToggleRtsMode={() => {
+              if (viewLayerRef.current === 'tactical') {
+                exitTacticalToStrategic();
+              } else {
+                sceneRef.current?.setRtsMode(true);
+              }
+            }}
             onToggleAudioMute={handleToggleAudioMute}
             onToggleMusicMute={handleToggleMusicMute}
             onNextTrack={handleNextTrack}
@@ -1261,7 +1459,11 @@ export default function App() {
           {perfSettings.androidMode && (
             <div
               data-testid="android-touch-pad"
-              className="fixed bottom-4 right-4 z-30 flex flex-col gap-1.5 hoi-panel-brass p-2 select-none"
+              className={`fixed bottom-20 z-30 flex flex-col gap-1 hoi-panel-brass p-1.5 select-none ${
+                eng.selectedCountryId !== null && eng.selectedCountryId !== eng.playerCountryId
+                  ? 'right-2 md:right-80 md:bottom-4'
+                  : 'right-2 md:bottom-4 md:right-4'
+              }`}
             >
               <div className="flex items-center gap-1.5">
                 <button
@@ -1442,6 +1644,12 @@ export default function App() {
                 setInspectedCountryId(cid);
                 setActiveModal('influence');
               }}
+              onSwitchToGsMode={() => {
+                exitTacticalToStrategic();
+                sceneRef.current?.setRtsMode(false);
+                setActiveModal('none');
+                forceRefresh();
+              }}
               onClose={() => setActiveModal('none')}
               onRefresh={forceRefresh}
             />
@@ -1511,6 +1719,12 @@ export default function App() {
                   mountNewCampaign({ config: nextCfg, enterPlaying: true });
                 }
               }}
+              onSwitchToGsMode={() => {
+                exitTacticalToStrategic();
+                sceneRef.current?.setRtsMode(false);
+                setActiveModal('none');
+                forceRefresh();
+              }}
               onClose={() => setActiveModal('none')}
               onRefresh={forceRefresh}
             />
@@ -1539,7 +1753,7 @@ export default function App() {
       )}
 
       {/* Pause & Game Over Modals */}
-      {ready && (shellState === 'paused' || shellState === 'gameover') && (
+      {viewLayer === 'grand' && ready && (shellState === 'paused' || shellState === 'gameover') && (
         <SystemAndGameOverModal
           mode={shellState}
           outcome={eng?.gameOverOutcome}

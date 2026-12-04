@@ -144,10 +144,10 @@ export const InfluenceModal: React.FC<InfluenceModalProps> = ({
   const canPuppet = masterId !== player.id && playerInfPoints >= 55 && pp >= 40;
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/55">
+    <div className="fixed inset-0 z-40 flex items-center justify-center p-1.5 sm:p-4 bg-black/55">
       <div
         data-testid="influence-modal"
-        className="w-full max-w-2xl hoi-panel-brass rounded-none overflow-hidden flex flex-col max-h-[86vh]"
+        className="w-full max-w-2xl hoi-panel-brass rounded-none overflow-hidden flex flex-col max-h-[94dvh] sm:max-h-[86vh]"
       >
         {/* Header */}
         <div className="px-4 py-3 hoi-header flex items-center justify-between gap-3">

@@ -232,6 +232,7 @@ export class GrandStrategyEngine {
   public subPatrolTargetingId: string | null = null;
   public selectedFleetId: string | null = null;
   public fleetMoveTargetingId: string | null = null;
+  public isRtsMode = false;
 
   // Spatial Hash Grid rebuilt per tick for O(1) combat & FOW lookup
   private readonly spatialUnits = new Map<number, TroopUnitState[]>();
@@ -5634,6 +5635,10 @@ export class GrandStrategyEngine {
         }
         break;
       case 'spawnDivision': {
+        if (emitNet && this.isRtsMode) {
+          this.showToast('Adding troops is disabled in RTS Mode — switch to GS Mode first.');
+          return;
+        }
         const pos =
           this.findSafeLandSpotInCountry(payload.countryId, Math.floor(this.totalDays + this.troops.length)) ??
           this.grid.getCountry(payload.countryId)?.capitalWorld;
@@ -5699,6 +5704,10 @@ export class GrandStrategyEngine {
   }
 
   public recruitDivision(templateId: string, actorCountryId = this.playerCountryId, emitNet = true): boolean {
+    if (actorCountryId === this.playerCountryId && emitNet && this.isRtsMode) {
+      this.showToast('Adding troops is only available in GS Mode — zoom out to GS Mode.');
+      return false;
+    }
     const actor = this.grid.getCountry(actorCountryId);
     if (!actor) return false;
     const tpl = this.templates.getTemplate(actor.id, templateId);
@@ -5721,6 +5730,10 @@ export class GrandStrategyEngine {
   }
 
   public deployTrainingEarly(itemId: string, actorCountryId = this.playerCountryId, emitNet = true): boolean {
+    if (actorCountryId === this.playerCountryId && emitNet && this.isRtsMode) {
+      this.showToast('Deploying troops is only available in GS Mode — zoom out to GS Mode.');
+      return false;
+    }
     const queue = this.production.trainingByCountry.get(actorCountryId);
     if (!queue) return false;
     const idx = queue.findIndex((i) => i.id === itemId);
@@ -6870,6 +6883,101 @@ export class GrandStrategyEngine {
       u.revealedToPlayer = false;
       u.detailedIntelToPlayer = false;
     }
+  }
+
+  public isWorldPointScoutedByPlayer(pos: Vec3): boolean {
+    if (!this.fogOfWarEnabled || !this.hasPickedCountry) return true;
+    const playerId = this.playerCountryId;
+    const satIntelBonus = this.spaceProgram.getCountryBonuses(playerId).intelRangeBonus;
+    if (satIntelBonus >= 42) return true;
+
+    const cid = this.grid.getCountryIdAtWorldPoint(pos);
+    if (cid < 0) {
+      // Unclaimed land still needs nearby recon; ocean stays clear
+      if (!this.grid.isLandAtWorldPoint(pos)) return true;
+    } else if (
+      cid === playerId ||
+      this.alliances.areAllied(playerId, cid) ||
+      this.diplomacy.getMaster(cid) === playerId ||
+      this.intel.isCountryRevealedTo(playerId, cid)
+    ) {
+      return true;
+    }
+
+    const isFriendly = (ownerId: number) =>
+      ownerId === playerId ||
+      this.alliances.areAllied(playerId, ownerId) ||
+      this.diplomacy.getMaster(ownerId) === playerId;
+
+    const isDeep = this.fogIntensity === 'deep';
+    const unitVisionSq = (isDeep ? 7.5 : 10.5) ** 2;
+    const cityVisionSq = (isDeep ? 5.5 : 7.0) ** 2;
+    const radarVisionSq = 16.0 * 16.0;
+
+    for (let i = 0; i < this.reconSectors.length; i++) {
+      const rs = this.reconSectors[i];
+      if (rs.expiresDay <= this.totalDays || !isFriendly(rs.ownerCountryId)) continue;
+      const dx = rs.position.x - pos.x;
+      const dz = rs.position.z - pos.z;
+      if (dx * dx + dz * dz <= rs.radius * rs.radius) return true;
+    }
+    for (let i = 0; i < this.buildings.length; i++) {
+      const b = this.buildings[i];
+      if (b.kind !== BuildKind.Radar || !isFriendly(b.ownerCountryId)) continue;
+      const dx = b.position.x - pos.x;
+      const dz = b.position.z - pos.z;
+      if (dx * dx + dz * dz <= radarVisionSq) return true;
+    }
+    for (let i = 0; i < this.cities.length; i++) {
+      const ct = this.cities[i];
+      if (!isFriendly(ct.countryId)) continue;
+      const dx = ct.position.x - pos.x;
+      const dz = ct.position.z - pos.z;
+      if (dx * dx + dz * dz <= cityVisionSq) return true;
+    }
+    for (let i = 0; i < this.troops.length; i++) {
+      const u = this.troops[i];
+      if (!isFriendly(u.ownerCountryId)) continue;
+      const dx = u.position.x - pos.x;
+      const dz = u.position.z - pos.z;
+      if (dx * dx + dz * dz <= unitVisionSq) return true;
+    }
+    return false;
+  }
+
+  public getPermanentUsaBasePosition(): Vec3 {
+    if (this.grid.mapPreset === 'leonida') {
+      // Southern Leonida / Gator Keys forward USA joint outpost
+      const candidates: Array<{ lat: number; lon: number }> = [
+        { lat: 18.0, lon: -12.0 },
+        { lat: 5.0, lon: -6.0 },
+      ];
+      for (const c of candidates) {
+        const pt = latLonToWorldXZ(c.lat, c.lon);
+        const v: Vec3 = { x: pt.x, y: 0, z: pt.z };
+        if (this.grid.isLandAtWorldPoint(v)) return v;
+      }
+      const fallbackSpot = this.findSafeLandSpotInCountry(0, 17);
+      return fallbackSpot ?? { x: 4, y: 0, z: 6 };
+    }
+
+    const usa = this.grid.getCountry(77);
+    if (usa && usa.pixelCount > 0) {
+      const usaBase = this.buildings.find(
+        (b) => b.ownerCountryId === 77 && (b.kind === BuildKind.Airbase || b.kind === BuildKind.Bunker || b.kind === BuildKind.Silo)
+      );
+      if (usaBase) {
+        return { x: usaBase.position.x + 0.9, y: 0, z: usaBase.position.z + 0.6 };
+      }
+      return { x: usa.capitalWorld.x, y: 0, z: usa.capitalWorld.z };
+    }
+
+    // Even in blank world / after annexation, maintain the permanent USA overseas expeditionary base
+    const norfolk = latLonToWorldXZ(36.9, -76.3);
+    const v: Vec3 = { x: norfolk.x, y: 0, z: norfolk.z };
+    if (this.grid.isLandAtWorldPoint(v)) return v;
+    const anyLand = this.grid.getAllCountries().find((c) => c.pixelCount > 0);
+    return anyLand ? { x: anyLand.capitalWorld.x, y: 0, z: anyLand.capitalWorld.z } : { x: -70, y: 0, z: -18 };
   }
 
   private checkEndAndCapitulationStates(): void {

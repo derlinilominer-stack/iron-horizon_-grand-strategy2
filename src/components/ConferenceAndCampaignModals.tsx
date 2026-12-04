@@ -41,15 +41,15 @@ export const ConferenceModal: React.FC<RefreshProps> = ({ engine, onRefresh }) =
   }
 
   return (
-    <div className="fixed inset-0 z-35 flex items-center justify-center p-4 bg-black/65">
-      <div className="w-full max-w-md hoi-panel-brass rounded-none overflow-hidden">
-        <div className="px-4 py-3 hoi-header flex items-center gap-2.5">
-          <Scale className="w-5 h-5 text-amber-400" />
-          <h3 className="font-display text-xl font-bold uppercase tracking-wider text-slate-100">
+    <div className="fixed inset-0 z-35 flex items-center justify-center p-2 sm:p-4 bg-black/65">
+      <div className="w-full max-w-md max-h-[94dvh] hoi-panel-brass rounded-none overflow-hidden flex flex-col">
+        <div className="px-3 sm:px-4 py-2.5 sm:py-3 hoi-header flex items-center gap-2.5 shrink-0">
+          <Scale className="w-5 h-5 text-amber-400 shrink-0" />
+          <h3 className="font-display text-lg sm:text-xl font-bold uppercase tracking-wider text-slate-100 truncate">
             Peace Conference: {conf.defeatedCountryName}
           </h3>
         </div>
-        <div className="p-4 space-y-2.5 text-xs">
+        <div className="p-3 sm:p-4 space-y-2.5 text-xs overflow-y-auto flex-1 min-h-0">
           <p className="text-slate-300 hoi-well p-2.5">
             {conf.defeatedCountryName} has capitulated! Dictate the post-war territorial settlement:
           </p>
@@ -112,19 +112,19 @@ export const CivilWarPickerModal: React.FC<RefreshProps> = ({ engine, onRefresh 
   if (!cw) return null;
 
   return (
-    <div className="fixed inset-0 z-35 flex items-center justify-center p-4 bg-black/65">
-      <div className="w-full max-w-lg hoi-panel border-rose-500/80 rounded-none overflow-hidden">
-        <div className="px-4 py-3 bg-[#1e1015] border-b border-rose-900/70 flex items-center gap-2">
-          <ShieldAlert className="w-5 h-5 text-rose-400" />
-          <h3 className="font-display text-xl font-bold uppercase tracking-wider text-rose-100">
+    <div className="fixed inset-0 z-35 flex items-center justify-center p-2 sm:p-4 bg-black/65">
+      <div className="w-full max-w-lg max-h-[94dvh] hoi-panel border-rose-500/80 rounded-none overflow-hidden flex flex-col">
+        <div className="px-3 sm:px-4 py-2.5 sm:py-3 bg-[#1e1015] border-b border-rose-900/70 flex items-center gap-2 shrink-0">
+          <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0" />
+          <h3 className="font-display text-lg sm:text-xl font-bold uppercase tracking-wider text-rose-100 truncate">
             Civil War in {cw.parentCountryName}!
           </h3>
         </div>
-        <div className="p-4 space-y-3 text-xs">
+        <div className="p-3 sm:p-4 space-y-3 text-xs overflow-y-auto flex-1 min-h-0">
           <p className="text-slate-300">
             National cohesion has fractured. Choose which faction you will lead in the conflict for reunification:
           </p>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               type="button"
               onClick={() => {
@@ -174,9 +174,9 @@ export const SystemAndGameOverModal: React.FC<{
   onReturnTitle,
 }) => {
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/65">
-      <div className="w-full max-w-sm hoi-panel-brass rounded-none p-6 text-center space-y-4">
-        <h2 className="font-display text-3xl font-bold uppercase tracking-wider text-slate-100">
+    <div className="fixed inset-0 z-40 flex items-center justify-center p-2 sm:p-4 bg-black/65">
+      <div className="w-full max-w-sm max-h-[94dvh] overflow-y-auto hoi-panel-brass rounded-none p-4 sm:p-6 text-center space-y-3 sm:space-y-4">
+        <h2 className="font-display text-2xl sm:text-3xl font-bold uppercase tracking-wider text-slate-100">
           {mode === 'gameover' ? outcome?.title ?? 'Campaign Ended' : 'Command Paused'}
         </h2>
         <p className="text-xs text-slate-300">

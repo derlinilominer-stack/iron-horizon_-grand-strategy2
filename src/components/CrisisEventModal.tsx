@@ -51,12 +51,12 @@ export const CrisisEventModal: React.FC<CrisisEventModalProps> = ({
           : 'border-[#c8a557]/80';
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/70">
+    <div className="fixed inset-0 z-40 flex items-center justify-center p-2 sm:p-4 bg-black/70">
       <div
         data-testid="crisis-event-modal"
-        className={`w-full max-w-xl hoi-panel border ${categoryBorder} rounded-none overflow-hidden`}
+        className={`w-full max-w-xl max-h-[94dvh] hoi-panel border ${categoryBorder} rounded-none overflow-hidden flex flex-col`}
       >
-        <div className="px-4 py-3 hoi-header flex items-center justify-between gap-3">
+        <div className="px-3 sm:px-4 py-2.5 sm:py-3 hoi-header flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             {categoryIcon}
             <div className="min-w-0">
@@ -66,7 +66,7 @@ export const CrisisEventModal: React.FC<CrisisEventModalProps> = ({
                   : `High Command ${evt.category} Dispatch · Day ${evt.issuedDay}`}
               </div>
               <div className="flex items-center gap-2 min-w-0">
-                <h3 className="font-display text-xl font-bold uppercase tracking-wider text-slate-100 truncate">
+                <h3 className="font-display text-lg sm:text-xl font-bold uppercase tracking-wider text-slate-100 truncate">
                   {evt.title}
                 </h3>
                 {evt.isVetoed && (
@@ -84,13 +84,13 @@ export const CrisisEventModal: React.FC<CrisisEventModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Defer Crisis Decision"
-            className="text-slate-400 hover:text-white p-1 cursor-pointer"
+            className="text-slate-400 hover:text-white p-1 cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-4 space-y-4 text-xs">
+        <div className="p-3 sm:p-4 space-y-3 sm:space-y-4 text-xs overflow-y-auto flex-1 min-h-0">
           <p className="text-slate-200 leading-relaxed hoi-well p-3">
             {evt.description}
           </p>

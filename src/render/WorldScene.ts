@@ -31,6 +31,7 @@ import {
 } from '../sim/types';
 import { getIdeologyFlagUrl, getRealFlagUrl } from '../data/flagAssets';
 import { generateAlignedWorldTerrain, generateLeonidaWorldTerrain } from './ProceduralWorldTerrain';
+import { RTS_ZOOM_THRESHOLD, RtsDetailLayer, SurfaceOrientFn } from './RtsDetailLayer';
 
 const GLOBE_RADIUS = 38;
 const GLOBE_MAP_LAT_TOP_RAD = (74.5 * Math.PI) / 180;
@@ -314,6 +315,17 @@ export class WorldScene {
   private readonly cloudUpAxis = new THREE.Vector3(0, 1, 0);
   private readonly cloudMatrix = new THREE.Matrix4();
   private readonly waterGridGroup = new THREE.Group();
+  private readonly rtsLayer: RtsDetailLayer;
+  private readonly rtsSpinQuat = new THREE.Quaternion();
+  private localNightFactor = 0;
+  private localTwilightFactor = 0;
+  private readonly daySunColor = new THREE.Color('#fff3de');
+  private readonly dawnSunColor = new THREE.Color('#ff9b54');
+  private readonly nightSunColor = new THREE.Color('#6d94e8');
+  private readonly baseHemiDayColor = new THREE.Color('#bfd9ff');
+  private readonly baseHemiNightColor = new THREE.Color('#3b5998');
+  private readonly baseBgDayColor = new THREE.Color('#07101c');
+  private readonly baseBgNightColor = new THREE.Color('#040914');
 
   private readonly unitMeshes = new Map<
     string,
@@ -329,9 +341,12 @@ export class WorldScene {
       phaseOffset: number;
     }
   >();
-  private readonly buildingMeshes = new Map<string, { group: THREE.Group; radar?: THREE.Object3D; ring?: THREE.Mesh }>();
+  private readonly buildingMeshes = new Map<
+    string,
+    { group: THREE.Group; radar?: THREE.Object3D; ring?: THREE.Mesh; rtsDetail?: THREE.Group }
+  >();
   private readonly fleetMeshes = new Map<string, { group: THREE.Group; selRing: THREE.Mesh; flagshipClass: ShipClassType; phaseOffset: number }>();
-  private readonly cityMeshes = new Map<string, { group: THREE.Group; ownerId: number }>();
+  private readonly cityMeshes = new Map<string, { group: THREE.Group; ownerId: number; rtsDetail?: THREE.Group }>();
   private readonly trainMeshes = new Map<string, THREE.Group>();
   private readonly subMeshes = new Map<string, { group: THREE.Group; selRing: THREE.Mesh }>();
   private readonly bomberMeshes = new Map<string, THREE.Group>();
@@ -417,6 +432,12 @@ export class WorldScene {
   private camLon = 0.08;
   private camLat = 0.44;
   private camDistance = 94;
+  private targetCamTarget = new THREE.Vector3(-4, 0, -14);
+  private targetCamHeight = 56;
+  private targetCamLon = 0.08;
+  private targetCamLat = 0.44;
+  private targetCamDistance = 94;
+  private lastSyncedRtsMode = false;
   public isTitleMode = true;
   private titleTime = 0;
 
@@ -457,11 +478,15 @@ export class WorldScene {
   private lastFrameMs = performance.now();
   private isSoftwareGl = false;
   private isDisposed = false;
+  private suspended = false;
+  private deepZoomFired = false;
+  private zoomingInIntent = false;
 
   public onOverlayUpdate: ((frame: ScreenOverlayFrame) => void) | null = null;
   public onCountryClicked: ((countryId: number | null) => void) | null = null;
   public onStateDirty: (() => void) | null = null;
   public onPerfMetrics: ((metrics: PerfMetricsSnapshot) => void) | null = null;
+  public onDeepZoomEnterTactical: ((worldPos: Vec3) => void) | null = null;
 
   constructor(
     container: HTMLElement,
@@ -476,9 +501,10 @@ export class WorldScene {
     if (initialPerf) this.perf = { ...initialPerf };
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(
+    this.baseBgDayColor.set(
       worldView === 'globe' ? '#040913' : engine.grid.mapPreset === 'leonida' ? '#2c66a5' : '#07101c'
     );
+    this.scene.background = this.baseBgDayColor.clone();
 
     const w = Math.max(1, container.clientWidth);
     const h = Math.max(1, container.clientHeight);
@@ -722,6 +748,9 @@ export class WorldScene {
     this.scene.add(this.warfrontFxGroup);
     this.scene.add(this.wayLinesGroup);
 
+    this.rtsLayer = new RtsDetailLayer(this.isSoftwareGl);
+    this.scene.add(this.rtsLayer.rootGroup);
+
     this.bindEvents();
     this.redrawOverlayIfNeeded();
     this.updateCameraTransform();
@@ -765,6 +794,25 @@ export class WorldScene {
     this.scratchBasisMat.makeBasis(this.scratchEast, this.scratchNormal, this.scratchSouth);
     obj.quaternion.setFromRotationMatrix(this.scratchBasisMat);
   }
+
+  private orientRtsSurfacePoint: SurfaceOrientFn = (wx, wy, wz, outPos, outQuat, yaw = 0) => {
+    this.worldToScene(wx, wy, wz, outPos);
+    if (this.worldView === 'flat') {
+      outQuat.setFromAxisAngle(this.cloudUpAxis, yaw);
+      return;
+    }
+    const u = wx / WORLD_WIDTH + 0.5;
+    const lon = (u - 0.5) * Math.PI * 2;
+    this.scratchNormal.copy(outPos).normalize();
+    this.scratchEast.set(Math.cos(lon), 0, -Math.sin(lon)).normalize();
+    this.scratchSouth.crossVectors(this.scratchEast, this.scratchNormal).normalize();
+    this.scratchBasisMat.makeBasis(this.scratchEast, this.scratchNormal, this.scratchSouth);
+    outQuat.setFromRotationMatrix(this.scratchBasisMat);
+    if (yaw !== 0) {
+      this.rtsSpinQuat.setFromAxisAngle(this.cloudUpAxis, yaw);
+      outQuat.multiply(this.rtsSpinQuat);
+    }
+  };
 
   private pushSubdividedWorldSegment(
     positions: number[],
@@ -1030,6 +1078,10 @@ export class WorldScene {
     const dayNightOn = this.perf.showDayNight !== false;
     this.dayNightMesh.visible = dayNightOn;
     const cityGlassMat = this.sharedMatCache.get('cityGlass') as THREE.MeshStandardMaterial | undefined;
+    const cottageGlowMat = this.sharedMatCache.get('cottageGlowMat') as THREE.MeshStandardMaterial | undefined;
+    const siloBeaconMat = this.sharedMatCache.get('siloBeaconMat') as THREE.MeshStandardMaterial | undefined;
+    const runwayLightMat = this.sharedMatCache.get('runwayLightMat') as THREE.MeshStandardMaterial | undefined;
+    const atcGlassMat = this.sharedMatCache.get('atcGlassMat') as THREE.MeshStandardMaterial | undefined;
 
     if (dayNightOn) {
       // Smooth wall-clock solar progression (~96s full cycle, immune to 5x game speed strobing)
@@ -1037,32 +1089,101 @@ export class WorldScene {
       const norm = this.dayNightPhase / (Math.PI * 2);
       this.dayNightTexture.offset.x = norm;
 
+      // Exact local solar UV at the camera target matching dayNightTexture stops
+      const isLeonida = this.engine.grid.mapPreset === 'leonida';
+      const repeatX = isLeonida && this.worldView === 'flat' ? 0.26 : 1;
+      const camU = Math.max(0, Math.min(1, this.camTarget.x / WORLD_WIDTH + 0.5));
+      const texU = (((camU * repeatX + norm) % 1) + 1) % 1;
+
+      let localNight = 0;
+      let localTwilight = 0;
+      if (texU < 0.28 || texU >= 0.82) {
+        localNight = 1;
+      } else if (texU < 0.35) {
+        const k = (texU - 0.28) / 0.07;
+        localNight = 1 - k * 0.65;
+        localTwilight = k;
+      } else if (texU < 0.40) {
+        const k = (texU - 0.35) / 0.05;
+        localNight = 0.35 * (1 - k);
+        localTwilight = 1 - k;
+      } else if (texU <= 0.70) {
+        localNight = 0;
+        localTwilight = 0;
+      } else if (texU <= 0.75) {
+        const k = (texU - 0.70) / 0.05;
+        localNight = k * 0.35;
+        localTwilight = k;
+      } else {
+        const k = (texU - 0.75) / 0.07;
+        localNight = 0.35 + k * 0.65;
+        localTwilight = 1 - k;
+      }
+      this.localNightFactor = localNight;
+      this.localTwilightFactor = localTwilight;
+
       if (this.worldView === 'globe') {
         const sunLon = -this.dayNightPhase;
         this.sunLight.position.set(Math.sin(sunLon) * 140, 26, Math.cos(sunLon) * 140);
-        this.sunLight.color.set('#fff1d6');
-        this.sunLight.intensity = this.isSoftwareGl ? 1.55 : 1.42;
-        this.hemiLight.intensity = this.isSoftwareGl ? 1.05 : 0.82;
+        this.sunLight.color.copy(this.daySunColor).lerp(this.dawnSunColor, localTwilight * 0.6).lerp(this.nightSunColor, localNight * 0.4);
+        this.sunLight.intensity = (this.isSoftwareGl ? 1.55 : 1.42) * (1 - localNight * 0.32);
+        this.hemiLight.color.copy(this.baseHemiDayColor).lerp(this.baseHemiNightColor, localNight * 0.55);
+        this.hemiLight.intensity = (this.isSoftwareGl ? 1.05 : 0.82) * (1 - localNight * 0.24);
       } else {
-        // Gentle solar azimuth drift on flat map + subtle regional ambient tint on Leonida
         const az = this.dayNightPhase;
         this.sunLight.position.set(Math.sin(az) * 75, 88, 30 + Math.cos(az) * 22);
-        const isLeonida = this.engine.grid.mapPreset === 'leonida';
-        const twilightFactor = isLeonida ? 0.5 - 0.5 * Math.cos(az) : 0.15 + 0.15 * Math.sin(az);
-        this.sunLight.intensity = (this.isSoftwareGl ? 1.5 : 1.35) * (1 - twilightFactor * 0.25);
-        this.hemiLight.intensity = (this.isSoftwareGl ? 1.12 : 0.85) * (1 - twilightFactor * 0.15);
+        const rtsAtmosphereWeight = this.isTitleMode ? 0.2 : 0.35 + 0.65 * Math.max(0, Math.min(1, (24 - this.camHeight) / 14));
+        const effNight = localNight * rtsAtmosphereWeight;
+        const effTwilight = localTwilight * rtsAtmosphereWeight;
+
+        this.sunLight.color
+          .copy(this.daySunColor)
+          .lerp(this.dawnSunColor, effTwilight * 0.78)
+          .lerp(this.nightSunColor, effNight * 0.72);
+        this.sunLight.intensity = (this.isSoftwareGl ? 1.5 : 1.38) * (1 - effNight * 0.42);
+        this.hemiLight.color.copy(this.baseHemiDayColor).lerp(this.baseHemiNightColor, effNight * 0.72);
+        this.hemiLight.intensity = (this.isSoftwareGl ? 1.12 : 0.86) * (1 - effNight * 0.34);
+
+        if (this.scene.background instanceof THREE.Color) {
+          this.scene.background.copy(this.baseBgDayColor).lerp(this.baseBgNightColor, effNight * 0.65);
+        }
       }
 
       if (cityGlassMat) {
         cityGlassMat.emissive.set('#fbbf24');
-        cityGlassMat.emissiveIntensity = 0.42 + 0.26 * (0.5 - 0.5 * Math.cos(this.dayNightPhase));
+        cityGlassMat.emissiveIntensity = 0.26 + localNight * 1.15 + localTwilight * 0.45;
       }
-      this.cloudMat.color.set('#edf4ff');
+      if (cottageGlowMat) {
+        cottageGlowMat.emissiveIntensity = 0.22 + localNight * 1.35 + localTwilight * 0.55;
+      }
+      if (runwayLightMat) {
+        runwayLightMat.emissiveIntensity = 0.55 + localNight * 1.55;
+      }
+      if (atcGlassMat) {
+        atcGlassMat.emissiveIntensity = 0.55 + localNight * 1.1;
+      }
+      if (siloBeaconMat) {
+        siloBeaconMat.emissiveIntensity = 0.7 + (0.5 + 0.5 * Math.sin(this.animClockSec * 4.2)) * (0.65 + localNight * 1.1);
+      }
+      this.cloudMat.color.set('#edf4ff').lerp(this.nightSunColor, localNight * 0.38);
     } else {
+      this.localNightFactor = 0;
+      this.localTwilightFactor = 0;
+      this.sunLight.color.copy(this.daySunColor);
+      this.sunLight.intensity = this.isSoftwareGl ? 1.55 : 1.35;
+      this.hemiLight.color.copy(this.baseHemiDayColor);
+      this.hemiLight.intensity = this.isSoftwareGl ? 1.15 : 0.85;
+      if (this.scene.background instanceof THREE.Color) {
+        this.scene.background.copy(this.baseBgDayColor);
+      }
       if (cityGlassMat) {
         cityGlassMat.emissive.set('#1e3a8a');
         cityGlassMat.emissiveIntensity = 0.25;
       }
+      if (cottageGlowMat) cottageGlowMat.emissiveIntensity = 0.25;
+      if (runwayLightMat) runwayLightMat.emissiveIntensity = 0.5;
+      if (atcGlassMat) atcGlassMat.emissiveIntensity = 0.5;
+      if (siloBeaconMat) siloBeaconMat.emissiveIntensity = 0.85;
       this.cloudMat.color.set('#f8fafc');
     }
 
@@ -1079,31 +1200,123 @@ export class WorldScene {
     return new THREE.CanvasTexture(c);
   }
 
-  public focusOnWorldPoint(p: Vec3, height = 34): void {
+  public getCurrentAltitude(): number {
+    return this.worldView === 'globe' ? this.camDistance - GLOBE_RADIUS : this.camHeight;
+  }
+
+  public setSuspended(suspend: boolean): void {
+    if (this.suspended === suspend) return;
+    this.suspended = suspend;
+    if (suspend) {
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = 0;
+      }
+      this.keysDown.clear();
+      this.isPanning = false;
+      this.isTouchPanning = false;
+      this.isBoxSelecting = false;
+      this.selectionBox = null;
+      this.activePointers.clear();
+    } else {
+      this.lastFrameMs = performance.now();
+      this.lastRenderedPerfMs = 0;
+      this.handleResize();
+      this.updateCameraTransform();
+      this.redrawOverlayIfNeeded(this.lastFrameMs);
+      this.syncEntities(0.016, this.lastFrameMs);
+      this.renderer.render(this.scene, this.camera);
+      this.emitScreenOverlays(this.lastFrameMs);
+      this.syncDomOverlaysEveryFrame();
+      if (!this.isDisposed) {
+        this.startLoop();
+      }
+    }
+  }
+
+  private evaluateDeepZoom(isZoomingIn: boolean): void {
+    if (this.isTitleMode || !this.engine.hasPickedCountry || this.suspended) return;
+    const alt = this.getCurrentAltitude();
+    if (alt > 3.6) {
+      this.deepZoomFired = false;
+    }
+    if (alt <= 2.45 && isZoomingIn && !this.deepZoomFired) {
+      this.deepZoomFired = true;
+      this.zoomingInIntent = false;
+      this.onDeepZoomEnterTactical?.({ x: this.camTarget.x, y: 0, z: this.camTarget.z });
+    }
+  }
+
+  public focusOnWorldPoint(p: Vec3, height = 34, immediate = false): void {
+    this.zoomingInIntent = false;
     if (this.worldView === 'globe') {
       const u = p.x / WORLD_WIDTH + 0.5;
       const v = p.z / WORLD_HEIGHT + 0.5;
-      this.camLon = (u - 0.5) * Math.PI * 2;
-      this.camLat = Math.max(-1.05, Math.min(1.22, GLOBE_MAP_LAT_TOP_RAD - v * GLOBE_MAP_LAT_SPAN_RAD));
-      this.camDistance = Math.max(GLOBE_RADIUS + 1.8, Math.min(142, GLOBE_RADIUS + height * 0.92));
-      this.updateCameraTransform();
+      this.targetCamLon = (u - 0.5) * Math.PI * 2;
+      this.targetCamLat = Math.max(-1.05, Math.min(1.22, GLOBE_MAP_LAT_TOP_RAD - v * GLOBE_MAP_LAT_SPAN_RAD));
+      this.targetCamDistance = Math.max(GLOBE_RADIUS + 1.8, Math.min(142, GLOBE_RADIUS + height * 0.92));
+      if (immediate) {
+        this.camLon = this.targetCamLon;
+        this.camLat = this.targetCamLat;
+        this.camDistance = this.targetCamDistance;
+        this.updateCameraTransform();
+      }
+      this.evaluateDeepZoom(false);
       return;
     }
-    this.camTarget.set(p.x, 0, p.z);
-    this.camHeight = Math.max(1.8, Math.min(95, height));
-    this.updateCameraTransform();
+    this.targetCamTarget.set(
+      Math.max(-118, Math.min(118, p.x)),
+      0,
+      Math.max(-44, Math.min(44, p.z))
+    );
+    this.targetCamHeight = Math.max(1.8, Math.min(95, height));
+    if (immediate) {
+      this.camTarget.copy(this.targetCamTarget);
+      this.camHeight = this.targetCamHeight;
+      this.updateCameraTransform();
+    }
+    this.evaluateDeepZoom(false);
   }
 
   public zoomByFactor(factor: number): void {
+    if (this.suspended) return;
+    this.zoomingInIntent = factor < 1;
     if (this.worldView === 'globe') {
-      const alt = this.camDistance - GLOBE_RADIUS;
+      const alt = this.targetCamDistance - GLOBE_RADIUS;
       const nextAlt = Math.max(1.8, Math.min(108, alt * factor));
-      this.camDistance = GLOBE_RADIUS + nextAlt;
+      this.targetCamDistance = GLOBE_RADIUS + nextAlt;
     } else {
-      this.camHeight = Math.max(1.8, Math.min(102, this.camHeight * factor));
+      this.targetCamHeight = Math.max(1.8, Math.min(102, this.targetCamHeight * factor));
     }
-    this.updateCameraTransform();
-    this.syncDomOverlaysEveryFrame();
+    this.evaluateDeepZoom(factor < 1);
+  }
+
+  public setRtsMode(enabled: boolean): void {
+    if (enabled) {
+      if (!this.isTitleMode && this.engine.hasPickedCountry && !this.suspended && this.onDeepZoomEnterTactical) {
+        this.deepZoomFired = true;
+        this.zoomingInIntent = false;
+        this.onDeepZoomEnterTactical({ x: this.camTarget.x, y: 0, z: this.camTarget.z });
+        return;
+      }
+      if (this.worldView === 'globe') {
+        this.targetCamDistance = GLOBE_RADIUS + 9.5;
+      } else {
+        this.targetCamHeight = 9.5;
+      }
+    } else {
+      this.deepZoomFired = false;
+      this.zoomingInIntent = false;
+      if (this.worldView === 'globe') {
+        this.targetCamDistance = GLOBE_RADIUS + 38.0;
+      } else {
+        this.targetCamHeight = 38.0;
+      }
+    }
+  }
+
+  public isRtsModeActive(): boolean {
+    return this.engine.isRtsMode;
   }
 
   public setTouchActionMode(mode: 'auto' | 'pan' | 'order'): void {
@@ -1211,6 +1424,7 @@ export class WorldScene {
     this.cloudTexture.dispose();
     this.baseTerrainTex?.dispose();
     this.bumpTerrainTex?.dispose();
+    this.rtsLayer.dispose();
     this.renderer.dispose();
     if (el.parentElement === this.container) {
       this.container.removeChild(el);
@@ -1310,10 +1524,14 @@ export class WorldScene {
       if (this.camLon > Math.PI) this.camLon -= Math.PI * 2;
       if (this.camLon < -Math.PI) this.camLon += Math.PI * 2;
       this.camLat = Math.max(-1.08, Math.min(1.24, this.camLat + dy * angScale));
+      this.targetCamLon = this.camLon;
+      this.targetCamLat = this.camLat;
     } else {
       const scale = Math.max(0.004, this.camHeight * 0.0018);
       this.camTarget.x = Math.max(-118, Math.min(118, this.camTarget.x - dx * scale));
       this.camTarget.z = Math.max(-44, Math.min(44, this.camTarget.z - dy * scale));
+      this.targetCamTarget.x = this.camTarget.x;
+      this.targetCamTarget.z = this.camTarget.z;
     }
     this.updateCameraTransform();
     this.syncDomOverlaysEveryFrame();
@@ -1403,12 +1621,16 @@ export class WorldScene {
         const mid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
         if (this.pinchStartDist > 0) {
           const ratio = this.pinchStartDist / dist;
+          this.zoomingInIntent = ratio < 1;
           const nextAlt = Math.max(1.8, Math.min(102, this.pinchStartCamVal * ratio));
           if (this.worldView === 'globe') {
             this.camDistance = GLOBE_RADIUS + nextAlt;
+            this.targetCamDistance = this.camDistance;
           } else {
             this.camHeight = nextAlt;
+            this.targetCamHeight = nextAlt;
           }
+          this.evaluateDeepZoom(ratio < 1);
         }
         if (this.pinchPrevMid) {
           this.panCameraByDelta(mid.x - this.pinchPrevMid.x, mid.y - this.pinchPrevMid.y);
@@ -1776,9 +1998,14 @@ export class WorldScene {
       return;
     }
 
-    // Smooth tactical close-up camera pitch switch when zoomed very close (< 22)
+    // Smooth tactical close-up camera pitch + subtle RTS perspective FOV easing
     const t = Math.max(0, Math.min(1, (22 - this.camHeight) / (22 - 1.8)));
     const s = t * t * (3 - 2 * t);
+    const nextFov = 42 + s * 4.5;
+    if (Math.abs(nextFov - this.camera.fov) > 0.02) {
+      this.camera.fov = nextFov;
+      this.camera.updateProjectionMatrix();
+    }
     const zRatio = 0.42 + s * 1.28;
     const zBack = this.camHeight * zRatio;
     const lookAhead = s * 1.65;
@@ -1788,7 +2015,7 @@ export class WorldScene {
 
   private startLoop(): void {
     const tick = (now: number) => {
-      if (this.isDisposed) return;
+      if (this.isDisposed || this.suspended) return;
 
       const baseMinInterval = this.perf.maxFps > 0 ? 1000 / this.perf.maxFps : 0;
       const minInterval = this.isSoftwareGl ? Math.max(baseMinInterval, 48) : baseMinInterval;
@@ -1809,10 +2036,15 @@ export class WorldScene {
           this.camLon = (this.camLon + rawDt * 0.14) % (Math.PI * 2);
           this.camLat = 0.36;
           this.camDistance = 96;
+          this.targetCamLon = this.camLon;
+          this.targetCamLat = this.camLat;
+          this.targetCamDistance = this.camDistance;
         } else {
           this.camTarget.x = Math.sin(this.titleTime * 0.08) * 32;
           this.camTarget.z = -8 + Math.cos(this.titleTime * 0.06) * 8;
           this.camHeight = 52;
+          this.targetCamTarget.copy(this.camTarget);
+          this.targetCamHeight = 52;
         }
         this.updateCameraTransform();
       } else {
@@ -1844,6 +2076,7 @@ export class WorldScene {
           pz = Math.max(-1, Math.min(1, pz));
         }
 
+        let cameraMoved = false;
         if (px !== 0 || pz !== 0) {
           if (this.worldView === 'globe') {
             const angSpeed = Math.max(0.08, (this.camDistance - GLOBE_RADIUS) * 0.015);
@@ -1851,13 +2084,54 @@ export class WorldScene {
             if (this.camLon > Math.PI) this.camLon -= Math.PI * 2;
             if (this.camLon < -Math.PI) this.camLon += Math.PI * 2;
             this.camLat = Math.max(-1.08, Math.min(1.24, this.camLat - pz * angSpeed * rawDt));
+            this.targetCamLon = this.camLon;
+            this.targetCamLat = this.camLat;
           } else {
             const panSpeed = Math.max(3.2, this.camHeight * 0.95);
             this.camTarget.x = Math.max(-118, Math.min(118, this.camTarget.x + px * panSpeed * rawDt));
             this.camTarget.z = Math.max(-44, Math.min(44, this.camTarget.z + pz * panSpeed * rawDt));
+            this.targetCamTarget.x = this.camTarget.x;
+            this.targetCamTarget.z = this.camTarget.z;
           }
-          this.updateCameraTransform();
+          cameraMoved = true;
         }
+
+        // Smooth frame-rate-independent damped zoom & theater jump animation
+        if (this.worldView === 'globe') {
+          if (
+            Math.abs(this.camDistance - this.targetCamDistance) > 0.01 ||
+            Math.abs(this.camLon - this.targetCamLon) > 0.0005 ||
+            Math.abs(this.camLat - this.targetCamLat) > 0.0005
+          ) {
+            this.camDistance = THREE.MathUtils.damp(this.camDistance, this.targetCamDistance, 8.5, rawDt);
+            this.camLon = THREE.MathUtils.damp(this.camLon, this.targetCamLon, 7.5, rawDt);
+            this.camLat = THREE.MathUtils.damp(this.camLat, this.targetCamLat, 7.5, rawDt);
+            cameraMoved = true;
+          }
+        } else {
+          if (
+            Math.abs(this.camHeight - this.targetCamHeight) > 0.01 ||
+            Math.abs(this.camTarget.x - this.targetCamTarget.x) > 0.01 ||
+            Math.abs(this.camTarget.z - this.targetCamTarget.z) > 0.01
+          ) {
+            this.camHeight = THREE.MathUtils.damp(this.camHeight, this.targetCamHeight, 8.5, rawDt);
+            this.camTarget.x = THREE.MathUtils.damp(this.camTarget.x, this.targetCamTarget.x, 7.5, rawDt);
+            this.camTarget.z = THREE.MathUtils.damp(this.camTarget.z, this.targetCamTarget.z, 7.5, rawDt);
+            cameraMoved = true;
+          }
+        }
+
+        if (cameraMoved) {
+          this.updateCameraTransform();
+          this.evaluateDeepZoom(this.zoomingInIntent);
+        }
+      }
+
+      const nextRts = !this.isTitleMode && this.camHeight <= RTS_ZOOM_THRESHOLD;
+      if (nextRts !== this.engine.isRtsMode || nextRts !== this.lastSyncedRtsMode) {
+        this.engine.isRtsMode = nextRts;
+        this.lastSyncedRtsMode = nextRts;
+        this.onStateDirty?.();
       }
 
       const t0 = performance.now();
@@ -1888,11 +2162,13 @@ export class WorldScene {
         }
       }
 
-      if (!this.isDisposed) {
+      if (!this.isDisposed && !this.suspended) {
         this.rafId = requestAnimationFrame(tick);
       }
     };
-    this.rafId = requestAnimationFrame(tick);
+    if (!this.isDisposed && !this.suspended) {
+      this.rafId = requestAnimationFrame(tick);
+    }
   }
 
   private getCountryOverlayColor(cid: number): [number, number, number, number] {
@@ -2878,12 +3154,18 @@ export class WorldScene {
     }
 
     // 3. Buildings
+    const rtsDetailBlend = this.isTitleMode ? 0 : Math.max(0, Math.min(1, (22 - this.camHeight) / 8));
     alive.clear();
     for (let i = 0; i < this.engine.buildings.length; i++) {
       const b = this.engine.buildings[i];
+      const isPlayerOrAlly =
+        b.ownerCountryId === this.engine.playerCountryId ||
+        this.engine.alliances.areAllied(this.engine.playerCountryId, b.ownerCountryId);
       if (
-        b.ownerCountryId !== this.engine.playerCountryId &&
+        !isPlayerOrAlly &&
+        this.engine.fogOfWarEnabled &&
         !this.engine.intel.isCountryRevealedTo(this.engine.playerCountryId, b.ownerCountryId) &&
+        !this.engine.isWorldPointScoutedByPlayer(b.position) &&
         !this.isTitleMode
       ) {
         continue;
@@ -2902,6 +3184,12 @@ export class WorldScene {
 
       this.orientObjectOnSurface(entry.group, b.position.x, 0.05, b.position.z);
       if (entry.radar) entry.radar.rotation.y += dt * 1.4;
+      if (entry.rtsDetail) {
+        entry.rtsDetail.visible = rtsDetailBlend > 0.02;
+        if (entry.rtsDetail.visible) {
+          entry.rtsDetail.scale.setScalar(0.35 + 0.65 * rtsDetailBlend);
+        }
+      }
       if (entry.ring) {
         entry.ring.visible =
           b.ownerCountryId === this.engine.playerCountryId &&
@@ -3096,7 +3384,7 @@ export class WorldScene {
     }
     this.pruneStaleEntries(this.explosionMeshes, alive, (g) => g);
 
-    // 8. World Capitals & Major Cities Skylines
+    // 8. World Capitals & Major Cities Skylines + RTS Close-up Neighborhoods & Villages
     const showCities = this.camHeight <= 68 || this.isTitleMode;
     alive.clear();
     for (let i = 0; i < this.engine.cities.length; i++) {
@@ -3105,16 +3393,28 @@ export class WorldScene {
       alive.add(ct.id);
       let cEntry = this.cityMeshes.get(ct.id);
       if (!cEntry) {
-        const grp = this.createCityMesh(ct.isCapital, ct.populationM, ct.countryId);
-        grp.scale.setScalar(entityScale);
-        cEntry = { group: grp, ownerId: ct.countryId };
+        const created = this.createCityMesh(ct.isCapital, ct.populationM, ct.countryId);
+        created.group.scale.setScalar(entityScale);
+        cEntry = { group: created.group, ownerId: ct.countryId, rtsDetail: created.rtsDetail };
         this.cityMeshes.set(ct.id, cEntry);
-        this.scene.add(grp);
+        this.scene.add(created.group);
       }
       const inView = showCities && this.isWorldPointInView(ct.position.x, ct.position.z, minVisX, maxVisX, minVisZ, maxVisZ);
       cEntry.group.visible = inView;
       if (inView) {
         this.orientObjectOnSurface(cEntry.group, ct.position.x, 0.035, ct.position.z);
+        if (cEntry.rtsDetail) {
+          const cityScouted =
+            !this.engine.fogOfWarEnabled ||
+            ct.countryId === this.engine.playerCountryId ||
+            this.engine.alliances.areAllied(this.engine.playerCountryId, ct.countryId) ||
+            this.engine.isWorldPointScoutedByPlayer(ct.position) ||
+            this.isTitleMode;
+          cEntry.rtsDetail.visible = rtsDetailBlend > 0.02 && cityScouted;
+          if (cEntry.rtsDetail.visible) {
+            cEntry.rtsDetail.scale.setScalar(0.35 + 0.65 * rtsDetailBlend);
+          }
+        }
       }
     }
     this.pruneStaleEntries(this.cityMeshes, alive, (c) => c.group);
@@ -3369,6 +3669,18 @@ export class WorldScene {
 
     // 13. Warfront FX: Pooled Artillery Tracer Arcs, Muzzle Sparks & Combat Smoke (zero per-frame allocations)
     this.updateWarfrontCombatFx(minVisX, maxVisX, minVisZ, maxVisZ);
+
+    // 14. RTS Close-Up Biome Forests, Plains & Patrol Planes, Border Installations, Repair Crew, USA Base & Fog of War
+    this.rtsLayer.update(
+      this.engine,
+      this.camTarget,
+      this.camHeight,
+      this.localNightFactor,
+      this.animClockSec,
+      nowMs,
+      this.isTitleMode,
+      this.orientRtsSurfacePoint
+    );
   }
 
   private ensureCombatFxPool() {
@@ -4629,10 +4941,15 @@ export class WorldScene {
     return g;
   }
 
-  private createBuildingMesh(kind: BuildKind, ownerCountryId: number): { group: THREE.Group; radar?: THREE.Object3D; ring?: THREE.Mesh } {
+  private createBuildingMesh(
+    kind: BuildKind,
+    ownerCountryId: number
+  ): { group: THREE.Group; radar?: THREE.Object3D; ring?: THREE.Mesh; rtsDetail?: THREE.Group } {
     const g = new THREE.Group();
     const concrete = this.getSharedMat('bldConcrete', () => new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.72 }));
+    const darkAsphalt = this.getSharedMat('bldAsphalt', () => new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.88 }));
     const steelMat = this.getSharedMat('bldSteel', () => new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.42, metalness: 0.68 }));
+    const whitePaint = this.getSharedMat('bldWhitePaint', () => new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.5 }));
     const teamMat = this.getCountryAccentMat(ownerCountryId);
     this.sharedRes.add(teamMat);
 
@@ -4656,8 +4973,42 @@ export class WorldScene {
       hazardRim.position.y = 0.10;
       const mast = new THREE.Mesh(this.getSharedGeo('siloMast', () => new THREE.CylinderGeometry(0.015, 0.022, 0.28, 6)), steelMat);
       mast.position.set(0.32, 0.16, -0.18);
-      g.add(berm, collar, shaft, blastDoor, hazardRim, mast);
-      return { group: g };
+
+      // RTS close-up nuclear launch complex detail
+      const rtsDetail = new THREE.Group();
+      rtsDetail.visible = false;
+      const apron = new THREE.Mesh(this.getSharedGeo('siloRtsApron', () => new THREE.BoxGeometry(1.45, 0.025, 1.28)), concrete);
+      apron.position.y = 0.012;
+      const warhead = new THREE.Mesh(
+        this.getSharedGeo('siloIcbmTip', () => new THREE.ConeGeometry(0.075, 0.22, 10)),
+        this.getSharedMat('siloIcbmMat', () => new THREE.MeshStandardMaterial({ color: '#e2e8f0', metalness: 0.45, roughness: 0.35 }))
+      );
+      warhead.position.set(0, 0.16, 0);
+      const bunker = new THREE.Mesh(this.getSharedGeo('siloCmdBunker', () => new THREE.BoxGeometry(0.34, 0.12, 0.26)), concrete);
+      bunker.position.set(0.45, 0.06, 0.28);
+      const coolingVent = new THREE.Mesh(this.getSharedGeo('siloVent', () => new THREE.CylinderGeometry(0.08, 0.10, 0.16, 10)), steelMat);
+      coolingVent.position.set(-0.46, 0.08, -0.28);
+      const beaconMat = this.getSharedMat(
+        'siloBeaconMat',
+        () => new THREE.MeshStandardMaterial({ color: '#ef4444', emissive: '#dc2626', emissiveIntensity: 1.15, roughness: 0.2 })
+      );
+      const beaconGeo = this.getSharedGeo('siloBeaconGeo', () => new THREE.SphereGeometry(0.032, 8, 6));
+      for (const [bx, bz] of [
+        [-0.62, -0.52],
+        [0.62, -0.52],
+        [-0.62, 0.52],
+        [0.62, 0.52],
+      ]) {
+        const post = new THREE.Mesh(this.getSharedGeo('siloPostGeo', () => new THREE.CylinderGeometry(0.012, 0.014, 0.12, 6)), steelMat);
+        post.position.set(bx, 0.06, bz);
+        const lamp = new THREE.Mesh(beaconGeo, beaconMat);
+        lamp.position.set(bx, 0.13, bz);
+        rtsDetail.add(post, lamp);
+      }
+      rtsDetail.add(apron, warhead, bunker, coolingVent);
+
+      g.add(berm, collar, shaft, blastDoor, hazardRim, mast, rtsDetail);
+      return { group: g, rtsDetail };
     }
     if (kind === BuildKind.Spaceport) {
       const pad = new THREE.Mesh(this.getSharedGeo('spPad', () => new THREE.BoxGeometry(0.82, 0.08, 0.68)), concrete);
@@ -4674,8 +5025,19 @@ export class WorldScene {
       booster.position.set(0.04, 0.34, 0);
       const fairing = new THREE.Mesh(this.getSharedGeo('spFairing', () => new THREE.ConeGeometry(0.06, 0.14, 10)), teamMat);
       fairing.position.set(0.04, 0.67, 0);
-      g.add(pad, gantry, booster, fairing);
-      return { group: g };
+
+      const rtsDetail = new THREE.Group();
+      rtsDetail.visible = false;
+      const blastTrench = new THREE.Mesh(this.getSharedGeo('spTrench', () => new THREE.BoxGeometry(1.32, 0.02, 1.08)), darkAsphalt);
+      blastTrench.position.y = 0.01;
+      const loxTank = new THREE.Mesh(this.getSharedGeo('spLox', () => new THREE.SphereGeometry(0.11, 10, 8)), whitePaint);
+      loxTank.position.set(0.48, 0.11, -0.30);
+      const vab = new THREE.Mesh(this.getSharedGeo('spVab', () => new THREE.BoxGeometry(0.28, 0.24, 0.32)), concrete);
+      vab.position.set(-0.50, 0.12, 0.30);
+      rtsDetail.add(blastTrench, loxTank, vab);
+
+      g.add(pad, gantry, booster, fairing, rtsDetail);
+      return { group: g, rtsDetail };
     }
     if (kind === BuildKind.Railway) {
       const depot = new THREE.Mesh(this.getSharedGeo('railDepot', () => new THREE.BoxGeometry(0.42, 0.14, 0.24)), concrete);
@@ -4686,7 +5048,7 @@ export class WorldScene {
       return { group: g };
     }
     if (kind === BuildKind.Airbase) {
-      const strip = new THREE.Mesh(this.getSharedGeo('airStrip', () => new THREE.BoxGeometry(1.1, 0.08, 0.42)), concrete);
+      const strip = new THREE.Mesh(this.getSharedGeo('airStrip', () => new THREE.BoxGeometry(1.1, 0.08, 0.42)), darkAsphalt);
       strip.position.y = 0.04;
       const hangar = new THREE.Mesh(this.getSharedGeo('airHangar', () => new THREE.BoxGeometry(0.45, 0.28, 0.34)), teamMat);
       hangar.position.set(-0.22, 0.22, 0.25);
@@ -4695,8 +5057,70 @@ export class WorldScene {
         this.getSharedMat('airDishMat', () => new THREE.MeshStandardMaterial({ color: '#38bdf8' }))
       );
       dish.position.set(0.32, 0.35, -0.2);
-      g.add(strip, hangar, dish);
-      return { group: g, radar: dish };
+
+      // RTS close-up Airport / Airbase detail: markings, ATC tower, fuel tanks, parked jets & runway beacons
+      const rtsDetail = new THREE.Group();
+      rtsDetail.visible = false;
+      const tarmac = new THREE.Mesh(this.getSharedGeo('airApron', () => new THREE.BoxGeometry(1.85, 0.025, 1.12)), concrete);
+      tarmac.position.y = 0.012;
+      const mainRunway = new THREE.Mesh(this.getSharedGeo('airMainRw', () => new THREE.BoxGeometry(1.76, 0.032, 0.34)), darkAsphalt);
+      mainRunway.position.set(0, 0.022, -0.18);
+      rtsDetail.add(tarmac, mainRunway);
+
+      const stripeGeo = this.getSharedGeo('airRwStripe', () => new THREE.BoxGeometry(0.14, 0.012, 0.035));
+      for (const sx of [-0.66, -0.36, -0.06, 0.24, 0.54]) {
+        const dash = new THREE.Mesh(stripeGeo, whitePaint);
+        dash.position.set(sx, 0.042, -0.18);
+        rtsDetail.add(dash);
+      }
+
+      // Air Traffic Control Tower
+      const towerStem = new THREE.Mesh(this.getSharedGeo('atcStem', () => new THREE.CylinderGeometry(0.055, 0.08, 0.42, 8)), concrete);
+      towerStem.position.set(0.56, 0.21, 0.22);
+      const atcCabMat = this.getSharedMat(
+        'atcGlassMat',
+        () => new THREE.MeshStandardMaterial({ color: '#67e8f9', emissive: '#0891b2', emissiveIntensity: 0.9, roughness: 0.2 })
+      );
+      const towerCab = new THREE.Mesh(this.getSharedGeo('atcCab', () => new THREE.CylinderGeometry(0.11, 0.075, 0.11, 8)), atcCabMat);
+      towerCab.position.set(0.56, 0.45, 0.22);
+      const hangar2 = new THREE.Mesh(this.getSharedGeo('airHangar2', () => new THREE.BoxGeometry(0.38, 0.22, 0.28)), steelMat);
+      hangar2.position.set(-0.62, 0.12, 0.26);
+      const fuelTank = new THREE.Mesh(this.getSharedGeo('airFuelTank', () => new THREE.CylinderGeometry(0.075, 0.075, 0.18, 10)), whitePaint);
+      fuelTank.rotation.z = Math.PI / 2;
+      fuelTank.position.set(0.24, 0.09, 0.38);
+      rtsDetail.add(towerStem, towerCab, hangar2, fuelTank);
+
+      // Parked fighter jets on tarmac apron
+      const jetFuseGeo = this.getSharedGeo('parkedJetFuse', () => new THREE.ConeGeometry(0.045, 0.26, 6));
+      const jetWingGeo = this.getSharedGeo('parkedJetWing', () => new THREE.BoxGeometry(0.24, 0.015, 0.09));
+      for (const jx of [0.06, 0.32]) {
+        const jet = new THREE.Group();
+        jet.position.set(jx, 0.055, 0.22);
+        jet.rotation.y = 0.25;
+        const jf = new THREE.Mesh(jetFuseGeo, whitePaint);
+        jf.rotation.x = Math.PI / 2;
+        const jw = new THREE.Mesh(jetWingGeo, steelMat);
+        jw.position.z = -0.02;
+        jet.add(jf, jw);
+        rtsDetail.add(jet);
+      }
+
+      // Runway night edge beacons
+      const rwLightMat = this.getSharedMat(
+        'runwayLightMat',
+        () => new THREE.MeshStandardMaterial({ color: '#38bdf8', emissive: '#0ea5e9', emissiveIntensity: 1.0, roughness: 0.2 })
+      );
+      const rwLightGeo = this.getSharedGeo('rwLightGeo', () => new THREE.SphereGeometry(0.022, 6, 5));
+      for (const lx of [-0.74, -0.24, 0.26, 0.74]) {
+        for (const lz of [-0.36, 0.0]) {
+          const bulb = new THREE.Mesh(rwLightGeo, rwLightMat);
+          bulb.position.set(lx, 0.048, lz);
+          rtsDetail.add(bulb);
+        }
+      }
+
+      g.add(strip, hangar, dish, rtsDetail);
+      return { group: g, radar: dish, rtsDetail };
     }
     if (kind === BuildKind.ADF) {
       const base = new THREE.Mesh(this.getSharedGeo('adfBase', () => new THREE.CylinderGeometry(0.38, 0.46, 0.24, 8)), concrete);
@@ -4897,11 +5321,19 @@ export class WorldScene {
     return { group: g, radar: labDish };
   }
 
-  private createCityMesh(isCapital: boolean, popM: number, ownerId: number): THREE.Group {
+  private createCityMesh(
+    isCapital: boolean,
+    popM: number,
+    ownerId: number
+  ): { group: THREE.Group; rtsDetail: THREE.Group } {
     const g = new THREE.Group();
     const concrete = this.getSharedMat(
       'cityConcrete',
       () => new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.62, metalness: 0.18 })
+    );
+    const asphaltMat = this.getSharedMat(
+      'cityAsphalt',
+      () => new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.85, metalness: 0.05 })
     );
     const glassMat = this.getSharedMat(
       'cityGlass',
@@ -4914,8 +5346,27 @@ export class WorldScene {
           emissiveIntensity: 0.25,
         })
     );
+    const villageWallMat = this.getSharedMat(
+      'villageWallMat',
+      () => new THREE.MeshStandardMaterial({ color: '#d6d3d1', roughness: 0.78 })
+    );
+    const villageRoofMat = this.getSharedMat(
+      'villageRoofMat',
+      () => new THREE.MeshStandardMaterial({ color: '#9a3412', roughness: 0.72 })
+    );
+    const cottageGlowMat = this.getSharedMat(
+      'cottageGlowMat',
+      () =>
+        new THREE.MeshStandardMaterial({
+          color: '#fde68a',
+          emissive: '#f59e0b',
+          emissiveIntensity: 0.4,
+          roughness: 0.35,
+        })
+    );
     const plazaGeo = this.getSharedGeo('cityPlaza', () => new THREE.CylinderGeometry(0.28, 0.32, 0.04, 8));
     const unitBoxGeo = this.getSharedGeo('cityBox', () => new THREE.BoxGeometry(1, 1, 1));
+    const cottageRoofGeo = this.getSharedGeo('villageRoofCone', () => new THREE.ConeGeometry(0.082, 0.065, 4));
 
     const s = isCapital ? 1.15 : Math.min(1.1, 0.75 + popM * 0.025);
     const plaza = new THREE.Mesh(plazaGeo, concrete);
@@ -4936,6 +5387,56 @@ export class WorldScene {
       g.add(m);
     }
 
+    // RTS Close-up Metropolitan Streets + Surrounding Village Cottages
+    const rtsDetail = new THREE.Group();
+    rtsDetail.visible = false;
+    const roadX = new THREE.Mesh(this.getSharedGeo('cityRoadX', () => new THREE.BoxGeometry(1.18, 0.015, 0.07)), asphaltMat);
+    roadX.position.y = 0.01;
+    const roadZ = new THREE.Mesh(this.getSharedGeo('cityRoadZ', () => new THREE.BoxGeometry(0.07, 0.015, 1.18)), asphaltMat);
+    roadZ.position.y = 0.01;
+    rtsDetail.add(roadX, roadZ);
+
+    const outerTowers = [
+      { x: -0.22, z: -0.18, w: 0.09, h: 0.18 },
+      { x: 0.23, z: 0.18, w: 0.085, h: 0.20 },
+      { x: -0.21, z: 0.22, w: 0.075, h: 0.13 },
+    ];
+    for (const ot of outerTowers) {
+      const tm = new THREE.Mesh(unitBoxGeo, glassMat);
+      tm.scale.set(ot.w * s, ot.h * s, ot.w * s);
+      tm.position.set(ot.x * s, 0.02 + (ot.h * s) / 2, ot.z * s);
+      rtsDetail.add(tm);
+    }
+
+    // Satellite village ring of pitched-roof cottages around the urban core
+    const villageOffsets: Array<[number, number, number]> = [
+      [-0.44, -0.32, 0.3],
+      [-0.50, 0.14, 1.1],
+      [-0.36, 0.44, 0.7],
+      [0.44, -0.34, -0.4],
+      [0.48, 0.10, 0.8],
+      [0.34, 0.45, -1.2],
+      [0.08, -0.48, 0.15],
+      [-0.12, 0.48, -0.6],
+    ];
+    for (const [vx, vz, yaw] of villageOffsets) {
+      const house = new THREE.Group();
+      house.position.set(vx * s, 0.01, vz * s);
+      house.rotation.y = yaw;
+      const body = new THREE.Mesh(unitBoxGeo, villageWallMat);
+      body.scale.set(0.095, 0.065, 0.085);
+      body.position.y = 0.032;
+      const roof = new THREE.Mesh(cottageRoofGeo, villageRoofMat);
+      roof.rotation.y = Math.PI / 4;
+      roof.position.y = 0.092;
+      const win = new THREE.Mesh(unitBoxGeo, cottageGlowMat);
+      win.scale.set(0.055, 0.026, 0.092);
+      win.position.y = 0.035;
+      house.add(body, roof, win);
+      rtsDetail.add(house);
+    }
+    g.add(rtsDetail);
+
     if (isCapital) {
       const crownGeo = this.getSharedGeo('cityCrown', () => new THREE.OctahedronGeometry(0.085, 0));
       const crownMat = this.getSharedMat(`cityCrown:${ownerId}`, () => {
@@ -4955,7 +5456,7 @@ export class WorldScene {
       crown.position.y = 0.46 * s;
       g.add(crown);
     }
-    return g;
+    return { group: g, rtsDetail };
   }
 
   private createTrainMesh(era: TrainEra = 'modern'): THREE.Group {
@@ -5430,10 +5931,12 @@ export class WorldScene {
         ) {
           continue;
         }
+        const isAllied = isPlayer || this.engine.alliances.areAllied(fPlayerId, b.ownerCountryId);
         const visible =
-          isPlayer ||
+          isAllied ||
           !this.engine.fogOfWarEnabled ||
-          this.engine.intel.isCountryRevealedTo(fPlayerId, b.ownerCountryId);
+          this.engine.intel.isCountryRevealedTo(fPlayerId, b.ownerCountryId) ||
+          this.engine.isWorldPointScoutedByPlayer(b.position);
         if (!visible) continue;
 
         let markerPos = b.position;

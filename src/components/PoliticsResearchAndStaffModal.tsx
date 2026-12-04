@@ -27,20 +27,20 @@ export const PoliticsModal: React.FC<ModalProps> = ({ engine, onClose, onRefresh
   const myAlliance = engine.alliances.getAllianceOf(player.id);
 
   return (
-    <div className="fixed right-4 top-15 z-25 w-[420px] max-h-[82vh] hoi-panel-brass rounded-none flex flex-col overflow-hidden">
+    <div className="fixed left-12 right-1.5 sm:left-auto sm:right-4 top-11 sm:top-15 z-25 sm:w-[420px] max-w-[calc(100vw-3.5rem)] max-h-[calc(100dvh-7.5rem)] sm:max-h-[82vh] hoi-panel-brass rounded-none flex flex-col overflow-hidden">
       <div className="px-3.5 py-2.5 hoi-header flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-2">
-          <Building2 className="w-4 h-4 text-violet-400" />
-          <h3 className="font-display text-base font-bold uppercase tracking-wider text-amber-200">
+        <div className="flex items-center gap-2 min-w-0">
+          <Building2 className="w-4 h-4 text-violet-400 shrink-0" />
+          <h3 className="font-display text-base font-bold uppercase tracking-wider text-amber-200 truncate">
             Government, Laws &amp; Cabinet
           </h3>
         </div>
-        <button type="button" onClick={onClose} className="text-slate-400 hover:text-white cursor-pointer">
+        <button type="button" onClick={onClose} className="text-slate-400 hover:text-white cursor-pointer shrink-0">
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      <div className="p-3.5 space-y-3 text-xs overflow-y-auto">
+      <div className="p-3.5 space-y-3 text-xs overflow-y-auto flex-1 min-h-0">
         <div className="p-2.5 bg-[#0d1521] border border-slate-800 rounded-sm">
           <LeaderPortraitBadge
             countryId={player.id}
@@ -413,22 +413,22 @@ export const ArmyDoctrineModal: React.FC<ModalProps> = ({ engine, onClose, onRef
   const nodes = DOCTRINE_NODES[selectedDoc];
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-black/55">
-      <div className="w-full max-w-3xl xl:max-w-4xl 2xl:max-w-5xl hoi-panel-brass rounded-none overflow-hidden">
-        <div className="px-4 py-3 hoi-header flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Swords className="w-4 h-4 text-amber-400" />
-            <h3 className="font-display text-lg font-bold uppercase tracking-wider text-slate-100">
+    <div className="fixed inset-0 z-30 flex items-center justify-center p-1.5 sm:p-4 bg-black/55">
+      <div className="w-full max-w-3xl xl:max-w-4xl 2xl:max-w-5xl max-h-[94dvh] hoi-panel-brass rounded-none overflow-hidden flex flex-col">
+        <div className="px-3 sm:px-4 py-2 sm:py-3 hoi-header flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <Swords className="w-4 h-4 text-amber-400 shrink-0" />
+            <h3 className="font-display text-base sm:text-lg font-bold uppercase tracking-wider text-slate-100 truncate">
               Land Warfare Doctrines &bull; <span className="font-mono-num text-amber-300">{xp} Army XP</span>
             </h3>
           </div>
-          <button type="button" onClick={onClose} className="text-slate-400 hover:text-white cursor-pointer">
+          <button type="button" onClick={onClose} className="text-slate-400 hover:text-white cursor-pointer shrink-0">
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-4 space-y-4">
-          <div className="grid grid-cols-5 gap-2">
+        <div className="p-3 sm:p-4 space-y-3 sm:space-y-4 overflow-y-auto flex-1 min-h-0">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 sm:gap-2">
             {Object.values(DoctrineType).map((doc) => (
               <button
                 key={doc}
@@ -502,30 +502,30 @@ export const ResearchModal: React.FC<ModalProps> = ({ engine, onClose, onRefresh
   const branches = Object.values(TechBranch);
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-black/55">
-      <div className="w-full max-w-5xl xl:max-w-6xl 2xl:max-w-7xl max-h-[82vh] hoi-panel-brass rounded-none flex flex-col overflow-hidden">
-        <div className="px-4 py-3 hoi-header flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <span className="w-7 h-7 rounded-sm bg-[#dbe5f1] p-0.5 flex items-center justify-center">
+    <div className="fixed inset-0 z-30 flex items-center justify-center p-1.5 sm:p-4 bg-black/55">
+      <div className="w-full max-w-5xl xl:max-w-6xl 2xl:max-w-7xl max-h-[94dvh] sm:max-h-[82vh] hoi-panel-brass rounded-none flex flex-col overflow-hidden">
+        <div className="px-3 sm:px-4 py-2 sm:py-3 hoi-header flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <span className="w-7 h-7 rounded-sm bg-[#dbe5f1] p-0.5 flex items-center justify-center shrink-0">
               <img src="/assets/aistudio/lab_ccf90645.png" alt="" className="w-full h-full object-contain" />
             </span>
-            <div>
-              <h3 className="font-display text-lg font-bold uppercase tracking-wider text-slate-100">
-                National Research & Development (1960–2034)
+            <div className="min-w-0">
+              <h3 className="font-display text-base sm:text-lg font-bold uppercase tracking-wider text-slate-100 truncate">
+                National Research &amp; Development
               </h3>
-              <div className="text-xs text-slate-400 font-mono-num">
-                Active Slots: <span className="text-emerald-300 font-bold">{active.length}/{maxSlots}</span> &bull; Speed:{' '}
-                <span className="text-sky-300 font-bold">{speed}x</span> &bull; Lead Scientist:{' '}
-                <span className="text-amber-300">{scientist?.name ?? 'None'} ({scientist?.specialty ?? '—'})</span>
+              <div className="text-[10.5px] sm:text-xs text-slate-400 font-mono-num truncate">
+                Slots: <span className="text-emerald-300 font-bold">{active.length}/{maxSlots}</span> &bull; Speed:{' '}
+                <span className="text-sky-300 font-bold">{speed}x</span> &bull; Sci:{' '}
+                <span className="text-amber-300">{scientist?.name ?? 'None'}</span>
               </div>
             </div>
           </div>
-          <button type="button" onClick={onClose} className="text-slate-400 hover:text-white cursor-pointer">
+          <button type="button" onClick={onClose} className="text-slate-400 hover:text-white cursor-pointer shrink-0">
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
           {branches.map((br) => (
             <div key={br} className="space-y-2">
               <div className="font-display text-sm font-bold uppercase tracking-wider text-center text-emerald-300 border-b border-slate-700 pb-1 flex items-center justify-center gap-1">
@@ -589,23 +589,23 @@ export const PersonnelModal: React.FC<ModalProps> = ({ engine, onClose, onRefres
   const activeSci = engine.roster.assignedScientist.get(player.id);
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-black/55">
-      <div className="w-full max-w-3xl xl:max-w-4xl 2xl:max-w-5xl hoi-panel-brass rounded-none overflow-hidden">
-        <div className="px-4 py-3 hoi-header flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <span className="w-7 h-7 rounded-sm bg-[#dbe5f1] p-0.5 flex items-center justify-center">
+    <div className="fixed inset-0 z-30 flex items-center justify-center p-1.5 sm:p-4 bg-black/55">
+      <div className="w-full max-w-3xl xl:max-w-4xl 2xl:max-w-5xl max-h-[94dvh] hoi-panel-brass rounded-none overflow-hidden flex flex-col">
+        <div className="px-3 sm:px-4 py-2 sm:py-3 hoi-header flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-7 h-7 rounded-sm bg-[#dbe5f1] p-0.5 flex items-center justify-center shrink-0">
               <img src="/assets/aistudio/observation_f784ed57.png" alt="" className="w-full h-full object-contain" />
             </span>
-            <h3 className="font-display text-lg font-bold uppercase tracking-wider text-slate-100">
-              High Command & Science Directorate
+            <h3 className="font-display text-base sm:text-lg font-bold uppercase tracking-wider text-slate-100 truncate">
+              High Command &amp; Science Directorate
             </h3>
           </div>
-          <button type="button" onClick={onClose} className="text-slate-400 hover:text-white cursor-pointer">
+          <button type="button" onClick={onClose} className="text-slate-400 hover:text-white cursor-pointer shrink-0">
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-4 grid md:grid-cols-2 gap-4 text-xs">
+        <div className="p-3 sm:p-4 grid md:grid-cols-2 gap-3 sm:gap-4 text-xs overflow-y-auto flex-1 min-h-0">
           <div className="space-y-2">
             <h4 className="font-display text-sm font-bold uppercase text-amber-300 flex items-center gap-1.5">
               <Users className="w-4 h-4" /> Field Marshals & Generals

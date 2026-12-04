@@ -25,7 +25,7 @@ export const NuclearModal: React.FC<ModalProps> = ({ engine, onClose, onRefresh 
   const bombers = engine.nuclearBombers.filter((b) => b.ownerCountryId === player.id);
 
   return (
-    <div className="fixed left-46 top-15 z-25 w-[420px] max-w-[92vw] bg-[#0a1019] border border-orange-500/60 rounded-sm shadow-2xl overflow-hidden flex flex-col max-h-[82vh]">
+    <div className="fixed left-12 right-1.5 sm:right-auto sm:left-40 md:left-46 top-11 sm:top-15 z-25 sm:w-[420px] max-w-[calc(100vw-3.5rem)] bg-[#0a1019] border border-orange-500/60 rounded-sm shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-7.5rem)] sm:max-h-[82vh]">
       <div className="px-3.5 py-2.5 bg-[#181110] border-b border-orange-900/60 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2">
           <Radiation className="w-4 h-4 text-orange-400" />
@@ -402,25 +402,25 @@ export const IntelligenceModal: React.FC<ModalProps> = ({ engine, onClose, onRef
     .sort((a, b) => b.gdpBillions - a.gdpBillions);
 
   return (
-    <div className="fixed left-46 top-15 z-25 w-96 max-w-[92vw] bg-[#0a1019] border border-cyan-500/60 rounded-sm shadow-2xl overflow-hidden">
-      <div className="px-3.5 py-2.5 bg-[#0e1726] border-b border-slate-700 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span className="w-6 h-6 rounded-sm bg-[#dbe5f1] p-0.5 flex items-center justify-center">
+    <div className="fixed left-12 right-1.5 sm:right-auto sm:left-40 md:left-46 top-11 sm:top-15 z-25 sm:w-96 max-w-[calc(100vw-3.5rem)] max-h-[calc(100dvh-7.5rem)] sm:max-h-[82vh] bg-[#0a1019] border border-cyan-500/60 rounded-sm shadow-2xl overflow-hidden flex flex-col">
+      <div className="px-3.5 py-2.5 bg-[#0e1726] border-b border-slate-700 flex items-center justify-between shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="w-6 h-6 rounded-sm bg-[#dbe5f1] p-0.5 flex items-center justify-center shrink-0">
             <img src="/assets/aistudio/analytics_323a020e.png" alt="" className="w-full h-full object-contain" />
           </span>
-          <div>
-            <h3 className="font-display text-base font-bold uppercase tracking-wider text-cyan-200 leading-none">
+          <div className="min-w-0">
+            <h3 className="font-display text-base font-bold uppercase tracking-wider text-cyan-200 leading-none truncate">
               {agency.acronym} Directorate
             </h3>
-            <div className="text-[10px] text-slate-400">{agency.fullName}</div>
+            <div className="text-[10px] text-slate-400 truncate">{agency.fullName}</div>
           </div>
         </div>
-        <button type="button" onClick={onClose} className="text-slate-400 hover:text-white cursor-pointer">
+        <button type="button" onClick={onClose} className="text-slate-400 hover:text-white cursor-pointer shrink-0">
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      <div className="p-3.5 space-y-3 text-xs">
+      <div className="p-3.5 space-y-3 text-xs overflow-y-auto flex-1 min-h-0">
         <div className="flex items-center gap-2">
           <label className="text-slate-400 text-[11px] shrink-0">Target:</label>
           <select

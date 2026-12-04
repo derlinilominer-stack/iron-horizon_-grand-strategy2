@@ -166,7 +166,7 @@ function sampleRiverFactor(lat: number, lon: number): number {
   return river;
 }
 
-function sampleElevation(lat: number, lon: number): number {
+export function sampleElevation(lat: number, lon: number): number {
   const n = fbm((lon + 180) * 0.095, (lat + 90) * 0.095);
   const micro = fbm((lon + 180) * 0.34, (lat + 90) * 0.34);
   let elev = 0.06 + n * 0.16 + micro * 0.07;
@@ -193,6 +193,39 @@ function sampleElevation(lat: number, lon: number): number {
     elev *= 1 - river * 0.28;
   }
   return Math.min(1, elev);
+}
+
+export type TerrainBiomeKind = 'forest' | 'rainforest' | 'plains' | 'desert' | 'mountain' | 'tundra';
+
+export function sampleBiomeKindAtLatLon(lat: number, lon: number, isLeonida = false): TerrainBiomeKind {
+  if (isLeonida) {
+    // Subtropical Leonida peninsula: lush forest/everglades pockets + sandy beaches + open plains
+    const patch = fbm((lon + 180) * 0.65, (lat + 90) * 0.65);
+    if (patch > 0.56) return 'rainforest';
+    if (patch > 0.44) return 'forest';
+    return 'plains';
+  }
+  const absLat = Math.abs(lat);
+  const e = sampleElevation(lat, lon);
+  if (e > 0.44) return 'mountain';
+  if (absLat > 64) return 'tundra';
+
+  for (let zi = 0; zi < BIOME_ZONES.length; zi++) {
+    const z = BIOME_ZONES[zi];
+    const dl = (lat - z.lat) / z.rLat;
+    const dn = (lon - z.lon) / z.rLon;
+    if (dl * dl + dn * dn < 1.05) {
+      if (z.kind === 'desert') return 'desert';
+      if (z.kind === 'rainforest') return 'rainforest';
+      if (z.kind === 'tundra') return 'tundra';
+    }
+  }
+
+  const woodNoise = fbm((lon + 180) * 0.22, (lat + 90) * 0.22);
+  if (absLat > 49 && woodNoise > 0.38) return 'forest';
+  if (absLat < 18 && woodNoise > 0.44) return 'rainforest';
+  if (woodNoise > 0.53) return 'forest';
+  return 'plains';
 }
 
 /**

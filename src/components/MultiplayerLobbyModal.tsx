@@ -179,16 +179,16 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70">
-      <div className="w-full max-w-4xl max-h-[88vh] bg-[#0b121c] border border-slate-600/90 rounded-sm shadow-2xl flex flex-col overflow-hidden">
-        <div className="px-4 py-3 bg-[#101a28] border-b border-slate-700 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <Users className="w-5 h-5 text-sky-400" />
-            <div>
-              <h2 className="font-display text-xl font-bold uppercase tracking-wider text-slate-100">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-1.5 sm:p-4 bg-black/70">
+      <div className="w-full max-w-4xl max-h-[94dvh] sm:max-h-[88vh] bg-[#0b121c] border border-slate-600/90 rounded-sm shadow-2xl flex flex-col overflow-hidden">
+        <div className="px-3 sm:px-4 py-2.5 sm:py-3 bg-[#101a28] border-b border-slate-700 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Users className="w-5 h-5 text-sky-400 shrink-0" />
+            <div className="min-w-0">
+              <h2 className="font-display text-base sm:text-xl font-bold uppercase tracking-wider text-slate-100 truncate">
                 Multiplayer Theater Command
               </h2>
-              <div className="text-[11px] text-slate-400">
+              <div className="text-[10px] sm:text-[11px] text-slate-400 truncate">
                 Real-time WebSocket campaign synchronization across up to 12 commanders
               </div>
             </div>
@@ -199,14 +199,14 @@ export const MultiplayerLobbyModal: React.FC<MultiplayerLobbyModalProps> = ({
               if (room) client.leaveRoom();
               onClose();
             }}
-            className="p-1 text-slate-400 hover:text-white cursor-pointer"
+            className="p-1 text-slate-400 hover:text-white cursor-pointer shrink-0"
             aria-label="Close Multiplayer Lobby"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
+        <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 space-y-3 sm:space-y-4 text-xs">
           {statusError && (
             <div className="px-3 py-2 bg-rose-950/80 border border-rose-500/80 rounded-sm text-rose-200 font-medium">
               {statusError}
